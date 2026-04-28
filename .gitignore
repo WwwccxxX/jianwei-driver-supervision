@@ -1,0 +1,27 @@
+# Maven
+backend/.m2-repo/
+backend/target/
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Environment
+.env
+.env.local
+
+# Videos (不要提交大视频)
+public/videos/*.mp4
+*.mp4
