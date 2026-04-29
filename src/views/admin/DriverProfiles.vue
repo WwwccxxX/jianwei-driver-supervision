@@ -21,6 +21,18 @@ const emit = defineEmits(['update:activeSubTab']);
 const { themeClasses, currentTheme } = useTheme();
 
 // --- Types ---
+interface DriverViolation {
+  id: string;
+  time: string;
+  type: string;
+  riskLevel: '高风险' | '中风险' | '低风险';
+}
+
+interface DriverDocument {
+  name: string;
+  uploaded: boolean;
+}
+
 interface Driver {
   id: string;
   name: string;
@@ -44,6 +56,10 @@ interface Driver {
   gender: string;
   age: number;
   address: string;
+  safetyProfileStatus: 'ready' | 'processing';
+  violations: DriverViolation[];
+  docs: DriverDocument[];
+  monthlyReports: string[];
 }
 
 // --- Mock Data ---
@@ -70,7 +86,21 @@ const drivers = ref<Driver[]>([
     totalViolations: 2,
     gender: '男',
     age: 42,
-    address: '广东省广州市天河区珠江新城102号'
+    address: '广东省广州市天河区珠江新城102号',
+    safetyProfileStatus: 'ready',
+    violations: [
+      { id: 'VIO_88021', time: '2026-04-26 14:30', type: '分心驾驶告警', riskLevel: '中风险' },
+      { id: 'VIO_88022', time: '2026-04-18 09:15', type: '超速提醒', riskLevel: '低风险' }
+    ],
+    docs: [
+      { name: '身份证正面', uploaded: true },
+      { name: '身份证反面', uploaded: true },
+      { name: '驾驶员正页', uploaded: true },
+      { name: '驾驶员副页', uploaded: true },
+      { name: '健康证明', uploaded: true },
+      { name: '岗位合约', uploaded: true }
+    ],
+    monthlyReports: ['2026.04', '2026.03', '2026.02', '2026.01']
   },
   {
     id: '2',
@@ -94,7 +124,21 @@ const drivers = ref<Driver[]>([
     totalViolations: 5,
     gender: '男',
     age: 35,
-    address: '广东省广州市越秀区东风中路448号'
+    address: '广东省广州市越秀区东风中路448号',
+    safetyProfileStatus: 'ready',
+    violations: [
+      { id: 'VIO_88025', time: '2026-04-25 18:20', type: '疲劳驾驶阈值', riskLevel: '高风险' },
+      { id: 'VIO_88026', time: '2026-04-22 07:50', type: '非工作时间驾驶', riskLevel: '中风险' }
+    ],
+    docs: [
+      { name: '身份证正面', uploaded: true },
+      { name: '身份证反面', uploaded: true },
+      { name: '驾驶员正页', uploaded: true },
+      { name: '驾驶员副页', uploaded: false },
+      { name: '健康证明', uploaded: true },
+      { name: '岗位合约', uploaded: true }
+    ],
+    monthlyReports: ['2026.04', '2026.03', '2026.02']
   },
   {
     id: '3',
@@ -118,7 +162,21 @@ const drivers = ref<Driver[]>([
     totalViolations: 12,
     gender: '男',
     age: 48,
-    address: '广东省广州市海珠区新港中路397号'
+    address: '广东省广州市海珠区新港中路397号',
+    safetyProfileStatus: 'ready',
+    violations: [
+      { id: 'VIO_88102', time: '2026-04-20 14:15', type: '疲劳驾驶阈值', riskLevel: '高风险' },
+      { id: 'VIO_88103', time: '2026-04-17 22:40', type: '急转弯超载', riskLevel: '高风险' }
+    ],
+    docs: [
+      { name: '身份证正面', uploaded: true },
+      { name: '身份证反面', uploaded: true },
+      { name: '驾驶员正页', uploaded: true },
+      { name: '驾驶员副页', uploaded: true },
+      { name: '健康证明', uploaded: false },
+      { name: '岗位合约', uploaded: true }
+    ],
+    monthlyReports: ['2026.04', '2026.03', '2026.02', '2026.01']
   },
   {
     id: '4',
@@ -142,7 +200,20 @@ const drivers = ref<Driver[]>([
     totalViolations: 1,
     gender: '女',
     age: 31,
-    address: '广东省广州市白云区云城东路515号'
+    address: '广东省广州市白云区云城东路515号',
+    safetyProfileStatus: 'ready',
+    violations: [
+      { id: 'VIO_89056', time: '2026-04-24 11:10', type: '超速提醒', riskLevel: '低风险' }
+    ],
+    docs: [
+      { name: '身份证正面', uploaded: true },
+      { name: '身份证反面', uploaded: true },
+      { name: '驾驶员正页', uploaded: true },
+      { name: '驾驶员副页', uploaded: true },
+      { name: '健康证明', uploaded: true },
+      { name: '岗位合约', uploaded: true }
+    ],
+    monthlyReports: ['2026.04', '2026.03']
   },
   {
     id: '5',
@@ -166,7 +237,20 @@ const drivers = ref<Driver[]>([
     totalViolations: 3,
     gender: '男',
     age: 52,
-    address: '广东省广州市番禺区汉溪路128号'
+    address: '广东省广州市番禺区汉溪路128号',
+    safetyProfileStatus: 'ready',
+    violations: [
+      { id: 'VIO_89122', time: '2026-04-18 16:50', type: '分心驾驶告警', riskLevel: '中风险' }
+    ],
+    docs: [
+      { name: '身份证正面', uploaded: true },
+      { name: '身份证反面', uploaded: true },
+      { name: '驾驶员正页', uploaded: true },
+      { name: '驾驶员副页', uploaded: true },
+      { name: '健康证明', uploaded: true },
+      { name: '岗位合约', uploaded: false }
+    ],
+    monthlyReports: ['2026.04', '2026.03', '2026.02']
   },
   {
     id: '6',
@@ -190,7 +274,18 @@ const drivers = ref<Driver[]>([
     totalViolations: 0,
     gender: '女',
     age: 28,
-    address: '广东省广州市黄埔区开创大道2399号'
+    address: '广东省广州市黄埔区开创大道2399号',
+    safetyProfileStatus: 'processing',
+    violations: [],
+    docs: [
+      { name: '身份证正面', uploaded: true },
+      { name: '身份证反面', uploaded: true },
+      { name: '驾驶员正页', uploaded: false },
+      { name: '驾驶员副页', uploaded: false },
+      { name: '健康证明', uploaded: true },
+      { name: '岗位合约', uploaded: false }
+    ],
+    monthlyReports: []
   }
 ]);
 
@@ -265,6 +360,14 @@ const selectedDriver = computed(() =>
   drivers.value.find(d => d.id === selectedDriverId.value) || null
 );
 
+const selectedDriverViolations = computed(() => selectedDriver.value?.violations ?? []);
+const hasViolationData = computed(() => selectedDriverViolations.value.length > 0);
+const isSafetyProfileReady = computed(() => selectedDriver.value?.safetyProfileStatus === 'ready');
+const selectedDriverDocs = computed(() => selectedDriver.value?.docs ?? []);
+const uploadedDocCount = computed(() => selectedDriverDocs.value.filter(doc => doc.uploaded).length);
+const selectedDriverMonthlyReports = computed(() => selectedDriver.value?.monthlyReports ?? []);
+const hasMonthlyReports = computed(() => selectedDriverMonthlyReports.value.length > 0);
+
 const filteredDrivers = computed(() => {
   return drivers.value.filter(d => {
     const lowerSearch = searchText.value.toLowerCase();
@@ -337,7 +440,18 @@ const startAdding = () => {
     totalViolations: 0,
     gender: '男',
     age: 20,
-    address: ''
+    address: '',
+    safetyProfileStatus: 'processing',
+    violations: [],
+    docs: [
+      { name: '身份证正面', uploaded: false },
+      { name: '身份证反面', uploaded: false },
+      { name: '驾驶员正页', uploaded: false },
+      { name: '驾驶员副页', uploaded: false },
+      { name: '健康证明', uploaded: false },
+      { name: '岗位合约', uploaded: false }
+    ],
+    monthlyReports: []
   };
 
   drivers.value.unshift(draftDriver);
@@ -350,6 +464,7 @@ const startAdding = () => {
 };
 
 const saveDriver = () => {
+  editForm.value.totalViolations = editForm.value.violations?.length ?? 0;
   if (isAdding.value) {
     const index = drivers.value.findIndex(d => d.id === editForm.value.id);
     if (index !== -1) {
@@ -1055,12 +1170,12 @@ onUnmounted(() => {
 
                      <!-- 2. Violations -->
                      <div v-else-if="activeTab === 'violations'" class="animate-fade-in">
-                        <div v-if="isAdding" class="flex flex-col items-center justify-center h-[500px] text-center space-y-4">
+                        <div v-if="!hasViolationData" class="flex flex-col items-center justify-center h-[500px] text-center space-y-4">
                            <div class="w-20 h-20 rounded-full bg-black/5 flex items-center justify-center opacity-20">
                               <ShieldAlert :size="40" />
                            </div>
                            <p class="text-sm font-black opacity-30 uppercase tracking-widest">暂无违规历史记录</p>
-                           <p class="text-[10px] opacity-20">新驾驶员入职后，系统将自动开始同步行为轨迹</p>
+                           <p class="text-[10px] opacity-20">当前驾驶员暂无已归档的违规事件，后端返回记录后将自动显示在此处</p>
                         </div>
                         <div v-else class="overflow-hidden rounded-[2.5rem] border" :class="themeClasses.border">
                            <div class="max-h-[500px] overflow-y-auto no-scrollbar scroll-smooth">
@@ -1074,20 +1189,18 @@ onUnmounted(() => {
                                     </tr>
                                  </thead>
                                  <tbody class="divide-y divide-black/5">
-                                    <tr v-for="i in 20" :key="i" class="hover:bg-black/5 transition-colors">
-                                       <td class="px-8 py-6 font-mono text-[11px] opacity-60">2026-04-{{ String(26 - (i % 25)).padStart(2, '0') }} 14:30</td>
-                                       <td class="px-8 py-6 text-sm font-black">
-                                          {{ ['分心驾驶告警', '非工作时间驾驶', '急转弯超载', '疲劳驾驶阈值', '超速提醒'][i % 5] }}
-                                       </td>
+                                    <tr v-for="violation in selectedDriverViolations" :key="violation.id" class="hover:bg-black/5 transition-colors">
+                                       <td class="px-8 py-6 font-mono text-[11px] opacity-60">{{ violation.time }}</td>
+                                       <td class="px-8 py-6 text-sm font-black">{{ violation.type }}</td>
                                        <td class="px-8 py-6">
                                           <span :class="['px-3 py-1 rounded-full text-[9px] font-black border uppercase', 
-                                             i % 4 === 0 ? 'bg-red-500/10 text-red-500 border-red-500/20' : 
-                                             i % 4 === 1 ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 
+                                             violation.riskLevel === '高风险' ? 'bg-red-500/10 text-red-500 border-red-500/20' : 
+                                             violation.riskLevel === '中风险' ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' : 
                                              'bg-blue-500/10 text-blue-500 border-blue-500/20']">
-                                             {{ i % 4 === 0 ? '高风险' : i % 4 === 1 ? '中风险' : '低风险' }}
+                                             {{ violation.riskLevel }}
                                           </span>
                                        </td>
-                                       <td class="px-8 py-6 text-right font-mono text-[10px] opacity-30">VIO_{{ 88020 + i }}</td>
+                                       <td class="px-8 py-6 text-right font-mono text-[10px] opacity-30">{{ violation.id }}</td>
                                     </tr>
                                  </tbody>
                               </table>
@@ -1097,12 +1210,12 @@ onUnmounted(() => {
 
                      <!-- 3. Safety Trends Chart -->
                      <div v-else-if="activeTab === 'radar'" class="flex flex-col items-center animate-fade-in p-8 h-full">
-                        <div v-if="isAdding" class="flex flex-col items-center justify-center h-[500px] text-center space-y-4">
+                        <div v-if="!isSafetyProfileReady" class="flex flex-col items-center justify-center h-[500px] text-center space-y-4">
                            <div class="w-20 h-20 rounded-full bg-blue-500/5 text-blue-500 flex items-center justify-center opacity-20">
                               <Activity :size="40" />
                            </div>
                            <p class="text-sm font-black opacity-30 uppercase tracking-widest">安全画像生成中</p>
-                           <p class="text-[10px] opacity-20">档案建立后，AI 核心将基于初期驾驶数据进行行为建模</p>
+                           <p class="text-[10px] opacity-20">当前驾驶员的行为数据仍在汇总分析中，画像完成后将自动展示最新结果</p>
                         </div>
                         <template v-else>
                            <div v-if="selectedMonth" class="w-full flex justify-between items-center mb-8 px-4">
@@ -1116,41 +1229,48 @@ onUnmounted(() => {
                      <!-- 4. Docs -->
                      <div v-else-if="activeTab === 'docs'" class="flex flex-col gap-10 animate-fade-in h-full">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                           <div v-for="d in ['身份证正面', '身份证反面', '驾驶员正页', '驾驶员副页', '健康证明', '岗位合约']" :key="d" 
-                                @click="(isEditing || isAdding) && onDocUpload(d)"
-                                :class="['p-6 rounded-[2.5rem] border border-black/5 flex items-center justify-between hover:border-blue-500/40 transition-all group', (isEditing || isAdding) ? 'cursor-pointer hover:bg-black/5' : '']">
+                           <div v-for="doc in selectedDriverDocs" :key="doc.name" 
+                                @click="isEditing && onDocUpload(doc.name)"
+                                :class="['p-6 rounded-[2.5rem] border border-black/5 flex items-center justify-between hover:border-blue-500/40 transition-all group', isEditing ? 'cursor-pointer hover:bg-black/5' : '']">
                               <div class="flex items-center gap-4">
                                  <div class="p-4 rounded-xl bg-blue-500/10 text-blue-500"><FileText :size="20" /></div>
                                  <div class="text-left">
-                                    <span class="font-black opacity-60 text-sm group-hover:opacity-100 block">{{ d }}</span>
-                                    <span v-if="isAdding" class="text-[9px] font-bold text-blue-500 opacity-60">点击上传附件</span>
+                                    <span class="font-black opacity-60 text-sm group-hover:opacity-100 block">{{ doc.name }}</span>
+                                    <span class="text-[9px] font-bold opacity-60" :class="doc.uploaded ? 'text-emerald-500' : 'text-amber-500'">{{ doc.uploaded ? '已上传' : '待上传' }}</span>
                                  </div>
                               </div>
                               <div class="flex items-center gap-2">
-                                 <div v-if="!isAdding" class="p-2 rounded-lg hover:bg-black/5 cursor-pointer opacity-20 group-hover:opacity-100 transition-all text-blue-500">
+                                 <div v-if="doc.uploaded" class="p-2 rounded-lg hover:bg-black/5 cursor-pointer opacity-20 group-hover:opacity-100 transition-all text-blue-500">
                                     <Download :size="18" />
                                  </div>
-                                 <div v-else class="p-2 rounded-lg bg-blue-500 text-white shadow-lg shadow-blue-500/20">
+                                 <div v-else-if="isEditing" class="p-2 rounded-lg bg-blue-500 text-white shadow-lg shadow-blue-500/20">
                                     <Plus :size="14" />
+                                 </div>
+                                 <div v-else class="p-2 rounded-lg bg-amber-500/10 text-amber-500">
+                                    <AlertTriangle :size="14" />
                                  </div>
                               </div>
                            </div>
                         </div>
 
-                        <!-- Divider and Monthly Reports -->
-                        <div v-if="!isAdding" class="mt-8 pt-8 border-t border-black/5">
+                        <div class="mt-8 pt-8 border-t border-black/5">
                            <h4 class="text-[10px] font-black opacity-30 uppercase tracking-[0.2em] mb-6">每月安全自查报告</h4>
-                           <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                              <div v-for="m in ['2026.04', '2026.03', '2026.02', '2026.01']" :key="m" @click="viewMonthlyReport(m)" class="p-4 rounded-2xl bg-black/[0.02] border border-black/5 hover:border-blue-500/30 hover:bg-white transition-all cursor-pointer group">
+                           <div v-if="hasMonthlyReports" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                              <div v-for="m in selectedDriverMonthlyReports" :key="m" @click="viewMonthlyReport(m)" class="p-4 rounded-2xl bg-black/[0.02] border border-black/5 hover:border-blue-500/30 hover:bg-white transition-all cursor-pointer group">
                                  <div class="flex items-center justify-between mb-2">
                                     <span class="text-[10px] font-black opacity-40">{{ m }}</span>
                                     <ChevronRight :size="14" class="opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all text-blue-500" />
                                  </div>
                                  <p class="text-xs font-black">查看驾驶员月度报告</p>
-                               </div>
-                            </div>
-                         </div>
-                      </div>
+                              </div>
+                           </div>
+                           <div v-else class="flex flex-col items-center justify-center py-12 text-center space-y-3 opacity-50">
+                              <FileText :size="28" />
+                              <p class="text-sm font-black uppercase tracking-widest">暂无月度报告</p>
+                              <p class="text-[10px]">当前驾驶员尚未生成月度安全自查报告</p>
+                           </div>
+                        </div>
+                     </div>
                   </div>
                </div>
             </div>
