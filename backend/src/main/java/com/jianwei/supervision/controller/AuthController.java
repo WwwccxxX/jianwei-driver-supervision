@@ -3,16 +3,18 @@ package com.jianwei.supervision.controller;
 import com.jianwei.supervision.common.ApiResponse;
 import com.jianwei.supervision.dto.auth.AdminApplyRequest;
 import com.jianwei.supervision.dto.auth.LoginRequest;
+import com.jianwei.supervision.dto.auth.ReviewAdminApplyRequest;
 import com.jianwei.supervision.service.AuthService;
+import com.jianwei.supervision.vo.auth.AdminApplyListItemVO;
 import com.jianwei.supervision.vo.auth.AdminApplyResponse;
+import com.jianwei.supervision.vo.auth.CurrentUserResponse;
 import com.jianwei.supervision.vo.auth.LoginResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -29,6 +31,28 @@ public class AuthController {
     @PostMapping("/apply")
     public ApiResponse<AdminApplyResponse> submitAdminApply(@Valid @RequestBody AdminApplyRequest request) {
         return ApiResponse.success(authService.submitAdminApply(request));
+    }
+
+    @GetMapping("/me")
+    public ApiResponse<CurrentUserResponse> me(@RequestParam(defaultValue = "1") Long userId) {
+        return ApiResponse.success(authService.currentUser(userId));
+    }
+
+    @PostMapping("/logout")
+    public ApiResponse<Object> logout(@RequestParam(defaultValue = "1") Long userId) {
+        authService.logout(userId);
+        return ApiResponse.success();
+    }
+
+    @GetMapping("/applies")
+    public ApiResponse<List<AdminApplyListItemVO>> applies(@RequestParam(required = false) Integer status) {
+        return ApiResponse.success(authService.listApplies(status));
+    }
+
+    @PostMapping("/applies/{id}/review")
+    public ApiResponse<Object> review(@PathVariable Long id, @Valid @RequestBody ReviewAdminApplyRequest request) {
+        authService.reviewApply(id, request);
+        return ApiResponse.success();
     }
 
     private String resolveClientIp(HttpServletRequest request) {

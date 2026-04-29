@@ -1,32 +1,76 @@
-# 后端正式接口文档（v1）
+# 后端接口与联调测试文档（当前实现版）
 
-本文档用于支撑当前前端页面在 **不修改 UI** 的前提下接入真实后端接口。
+本文档对应当前仓库 `backend/` 中已经补齐的基础后端能力，目标是：
 
-适用范围：
-- 前端：仓库根目录 `src/`
-- 后端：`backend/`
-- 数据库升级：`docs/database-upgrade-v2.sql`
-
----
-
-## 1. 设计原则
-
-1. 后端字段尽量贴合现有前端展示字段
-2. 前端仅做接口接入、少量字段映射，不重构 UI
-3. 空态逻辑由后端真实数据驱动
-4. 统一鉴权、统一响应体、统一分页格式
+- 不修改前端 UI
+- 先完成登录与基础 CRUD
+- 支持 Knife4j
+- 自动初始化模拟数据
+- 方便你重建数据库后直接联调
 
 ---
 
-## 2. 统一约定
+## 1. 当前已完成功能
 
-### 2.1 Base URL
+### 1.1 认证与申请
 
-```text
-/api
-```
+已实现：
 
-### 2.2 统一响应格式
+- `POST /api/auth/login` 登录
+- `GET /api/auth/me` 获取当前用户
+- `POST /api/auth/logout` 退出登录
+- `POST /api/auth/apply` 提交管理员申请
+- `GET /api/auth/applies` 申请列表
+- `POST /api/auth/applies/{id}/review` 审核申请
+
+### 1.2 消息中心 / 铃铛通知
+
+已实现：
+
+- `GET /api/notifications` 消息列表
+- `GET /api/notifications/{id}` 消息详情
+- `POST /api/notifications/{id}/read` 单条已读
+- `POST /api/notifications/read-all` 全部已读
+- `GET /api/notifications/unread-count` 未读数
+- `POST /api/admin/notifications` 新增消息
+- `PUT /api/admin/notifications/{id}` 修改消息
+- `DELETE /api/admin/notifications/{id}` 删除消息
+
+### 1.3 驾驶员档案
+
+已实现：
+
+- `GET /api/admin/drivers` 驾驶员分页列表
+- `GET /api/admin/drivers/{id}` 驾驶员详情
+- `POST /api/admin/drivers` 新增驾驶员
+- `PUT /api/admin/drivers/{id}` 修改驾驶员
+- `DELETE /api/admin/drivers/{id}` 删除驾驶员
+- `GET /api/admin/drivers/{id}/documents` 驾驶员证件列表
+- `GET /api/admin/drivers/{id}/safety-profile` 安全画像摘要
+- `GET /api/admin/drivers/{id}/monthly-reports` 驾驶员月报月份列表
+
+### 1.4 驾驶员证件材料
+
+已实现：
+
+- `GET /api/admin/driver-documents?driverId=1`
+- `POST /api/admin/driver-documents`
+- `PUT /api/admin/driver-documents/{id}`
+- `DELETE /api/admin/driver-documents/{id}`
+
+### 1.5 月报管理
+
+已实现：
+
+- `GET /api/admin/monthly-reports`
+- `GET /api/admin/monthly-reports/{id}`
+- `POST /api/admin/monthly-reports`
+- `PUT /api/admin/monthly-reports/{id}`
+- `DELETE /api/admin/monthly-reports/{id}`
+
+---
+
+## 2. 统一响应格式
 
 成功：
 
@@ -48,7 +92,7 @@
 }
 ```
 
-### 2.3 分页返回格式
+分页：
 
 ```json
 {
@@ -56,46 +100,83 @@
   "message": "success",
   "data": {
     "list": [],
+    "total": 0,
     "page": 1,
-    "pageSize": 10,
-    "total": 100
+    "pageSize": 10
   }
 }
 ```
 
-### 2.4 鉴权
+---
 
-除登录、申请、健康检查外，其余接口统一要求：
+## 3. Knife4j / OpenAPI
 
-```http
-Authorization: Bearer <token>
-```
+后端已接入：
 
-### 2.5 时间格式
+- `springdoc-openapi`
+- `knife4j-openapi3`
 
-- 日期：`yyyy-MM-dd`
-- 日期时间：`yyyy-MM-dd HH:mm:ss`
-- 月报月份：`yyyy.MM`
+启动成功后可访问：
+
+- Knife4j：`http://localhost:8080/doc.html`
+- Swagger UI：`http://localhost:8080/swagger-ui.html`
+- OpenAPI JSON：`http://localhost:8080/v3/api-docs`
 
 ---
 
-## 3. 认证与用户模块
+## 4. 默认模拟数据
 
-### 3.1 用户登录
-- 方法：`POST`
-- 路径：`/api/auth/login`
-- 说明：管理员、超级管理员、驾驶员登录
+项目启动时会自动补充基础模拟数据。
 
-请求：
+### 4.1 默认管理员
+
+> 注意：当前登录使用的是邮箱，不是用户名。
+
+默认账号：
+
+- 邮箱：`admin@example.com`
+- 密码：`111`
+- 用户名：`wcxt`
+- 角色：超级管理员
+
+### 4.2 默认驾驶员
+
+会自动生成 3 个驾驶员，包含：
+
+- 基础档案
+- 车辆绑定
+- 在线/离线流状态
+- 违规记录
+- 证件材料
+- 安全画像
+- 月报
+
+### 4.3 默认消息通知
+
+会自动生成 5 条消息，类型覆盖：
+
+- `notice`
+- `alert`
+- `assessment`
+- `policy`
+- `internal`
+
+---
+
+## 5. 关键接口示例
+
+## 5.1 登录
+
+`POST /api/auth/login`
 
 ```json
 {
   "email": "admin@example.com",
-  "password": "123456"
+  "password": "111"
 }
 ```
 
-返回：
+成功返回示例：
 
 ```json
 {
@@ -105,588 +186,226 @@ Authorization: Bearer <token>
     "token": "Bearer xxx",
     "userInfo": {
       "id": 1,
-      "username": "admin01",
-      "realName": "系统管理员",
+      "username": "wcxt",
+      "realName": "超级管理员",
       "email": "admin@example.com",
       "phone": "13800000000",
-      "role": 2,
-      "avatarUrl": "https://example.com/avatar.png"
+      "role": 1,
+      "avatarUrl": null
     }
   }
 }
 ```
 
-### 3.2 获取当前登录用户
-- 方法：`GET`
-- 路径：`/api/auth/me`
+## 5.2 获取消息列表
 
-### 3.3 退出登录
-- 方法：`POST`
-- 路径：`/api/auth/logout`
+`GET /api/notifications?userId=1&page=1&pageSize=20`
 
-### 3.4 提交管理员申请
-- 方法：`POST`
-- 路径：`/api/auth/apply`
+## 5.3 新增消息
 
-### 3.5 管理员申请列表
-- 方法：`GET`
-- 路径：`/api/admin/applications`
-
-### 3.6 审核管理员申请
-- 方法：`POST`
-- 路径：`/api/admin/applications/{id}/review`
-
-请求：
+`POST /api/admin/notifications`
 
 ```json
 {
-  "status": "APPROVED",
-  "reason": "审核通过"
+  "title": "测试公告",
+  "content": "这是用于联调的测试公告",
+  "type": "notice",
+  "authorName": "系统管理员",
+  "publisherId": 1,
+  "targetRole": 3,
+  "pinned": true,
+  "status": 1
+}
+```
+
+## 5.4 获取驾驶员列表
+
+`GET /api/admin/drivers?page=1&pageSize=10`
+
+## 5.5 新增驾驶员
+
+`POST /api/admin/drivers`
+
+```json
+{
+  "createdBy": 1,
+  "name": "测试驾驶员",
+  "employeeId": "EMP99001",
+  "idCardNo": "440100199301011234",
+  "licenseNo": "LIC99001",
+  "licenseType": "A1",
+  "gender": 1,
+  "birthDate": "1993-01-01",
+  "address": "广州市天河区",
+  "emergencyContact": "家属",
+  "emergencyPhone": "13912345678",
+  "hireDate": "2023-06-01",
+  "status": 1,
+  "lastMedicalCheck": "2025-03-01",
+  "email": "driver99001@example.com",
+  "phone": "13812345678",
+  "avatarUrl": "https://example.com/avatar.png",
+  "password": "123456"
+}
+```
+
+## 5.6 新增月报
+
+`POST /api/admin/monthly-reports`
+
+```json
+{
+  "driverId": 1,
+  "reportMonth": "2026.05",
+  "reportTitle": "2026.05 月报",
+  "reportSummary": "本月总体表现稳定",
+  "avgSessionScore": "95.5",
+  "totalViolations": 1,
+  "reportJson": "{}",
+  "generateStatus": 1,
+  "pushStatus": 1
 }
 ```
 
 ---
 
-## 4. 消息中心 / 铃铛通知模块
+## 6. 推荐联调顺序
 
-### 4.1 获取消息列表
-- 方法：`GET`
-- 路径：`/api/notifications`
-- 对应前端：
-  - `src/components/admin/Header.vue`
-  - `src/components/admin/AnnouncementDrawer.vue`
+建议你按下面顺序联调：
 
-查询参数：
-
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---:|---|
-| keyword | string | 否 | 搜索标题/内容 |
-| type | string | 否 | `notice/alert/policy/assessment/internal` |
-| onlyUnread | boolean | 否 | 是否仅看未读 |
-| page | number | 否 | 页码 |
-| pageSize | number | 否 | 每页条数 |
-
-返回：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "list": [
-      {
-        "id": 101,
-        "title": "今日驾驶前核验已完成，请确认班次信息",
-        "content": "系统已为您完成今日驾驶资质校验...",
-        "type": "notice",
-        "author": "调度中心",
-        "date": "2026-04-29 07:40:00",
-        "isPinned": true,
-        "isRead": false,
-        "readCount": 86
-      }
-    ],
-    "unreadCount": 3,
-    "page": 1,
-    "pageSize": 20,
-    "total": 6
-  }
-}
-```
-
-### 4.2 获取消息详情
-- 方法：`GET`
-- 路径：`/api/notifications/{id}`
-
-### 4.3 标记单条已读
-- 方法：`POST`
-- 路径：`/api/notifications/{id}/read`
-
-### 4.4 全部标为已读
-- 方法：`POST`
-- 路径：`/api/notifications/read-all`
-
-### 4.5 获取未读数量
-- 方法：`GET`
-- 路径：`/api/notifications/unread-count`
-- 说明：用于控制铃铛红点显示/隐藏
-
-返回：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "unreadCount": 3
-  }
-}
-```
-
-### 4.6 管理员发布消息
-- 方法：`POST`
-- 路径：`/api/admin/notifications`
-
-### 4.7 更新消息
-- 方法：`PUT`
-- 路径：`/api/admin/notifications/{id}`
-
-### 4.8 删除消息
-- 方法：`DELETE`
-- 路径：`/api/admin/notifications/{id}`
-
-### 4.9 置顶/取消置顶
-- 方法：`PATCH`
-- 路径：`/api/admin/notifications/{id}/pin`
+1. 执行 `docs/database_init.sql`
+2. 启动 MySQL、Redis
+3. 启动后端
+4. 打开 Knife4j 检查接口是否可见
+5. 先测登录 `POST /api/auth/login`
+6. 再测消息列表 `GET /api/notifications`
+7. 再测驾驶员列表 `GET /api/admin/drivers`
+8. 再测驾驶员详情、证件、月报
+9. 最后测新增、修改、删除
 
 ---
 
-## 5. 驾驶员档案模块（管理员端）
+## 7. 本次后端实现说明
 
-对应前端页面：`src/views/admin/DriverProfiles.vue`
+本次实现遵循：
 
-### 5.1 获取驾驶员列表
-- 方法：`GET`
-- 路径：`/api/admin/drivers`
+- 不改前端 UI
+- 后端字段尽量贴近现有前端页面结构
+- 优先完成基础 CRUD
+- 视频相关接口暂时不做强实现，只保留数据库表支持
 
-查询参数：
+其中：
 
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---:|---|
-| keyword | string | 否 | 搜姓名、工号、车牌、手机号 |
-| licenseType | string | 否 | A1/A2/B1/B2/C1 |
-| status | string | 否 | active/suspended/on-leave |
-| page | number | 否 | 页码 |
-| pageSize | number | 否 | 每页条数 |
+### 已对齐前端的数据块
 
-返回：
+- 登录页
+- 申请页
+- Header 铃铛
+- AnnouncementDrawer 消息抽屉
+- DriverProfiles 驾驶员档案页
 
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "list": [
-      {
-        "id": 1,
-        "name": "张建军",
-        "employeeId": "EMP88021",
-        "avatar": "https://example.com/avatar.png",
-        "phone": "138-0012-8890",
-        "email": "zhang.jj@fleet.com",
-        "entryDate": "2020-05-12",
-        "status": "active",
-        "isOnline": true,
-        "vehiclePlate": "粤A·88888",
-        "score": 96,
-        "safetyRating": 4.8,
-        "tags": ["金牌驾驶员", "十年无事故"],
-        "licenseType": "A1",
-        "lastMedicalCheck": "2026-01-15",
-        "lastLogin": "2026-04-26 09:30:00",
-        "totalTrips": 1250,
-        "totalViolations": 2,
-        "gender": "男",
-        "age": 42,
-        "address": "广东省广州市天河区...",
-        "safetyProfileStatus": "ready"
-      }
-    ],
-    "page": 1,
-    "pageSize": 10,
-    "total": 100
-  }
-}
-```
+### 暂未完成的高级能力
 
-### 5.2 获取驾驶员详情
-- 方法：`GET`
-- 路径：`/api/admin/drivers/{id}`
+- 真正的 JWT 鉴权与拦截器
+- 真实文件上传
+- 视频流播放 / 回放接口
+- 安全画像复杂计算
+- 月报 PDF 真生成
+- 操作日志自动 AOP 记录
 
-返回：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "id": 1,
-    "name": "张建军",
-    "employeeId": "EMP88021",
-    "avatar": "https://example.com/avatar.png",
-    "phone": "138-0012-8890",
-    "email": "zhang.jj@fleet.com",
-    "entryDate": "2020-05-12",
-    "status": "active",
-    "isOnline": true,
-    "vehiclePlate": "粤A·88888",
-    "score": 96,
-    "safetyRating": 4.8,
-    "tags": ["金牌驾驶员", "十年无事故"],
-    "password": "******",
-    "licenseType": "A1",
-    "lastMedicalCheck": "2026-01-15",
-    "lastLogin": "2026-04-26 09:30:00",
-    "totalTrips": 1250,
-    "totalViolations": 2,
-    "gender": "男",
-    "age": 42,
-    "address": "广东省广州市天河区...",
-    "safetyProfileStatus": "ready",
-    "violations": [],
-    "docs": [],
-    "monthlyReports": []
-  }
-}
-```
-
-### 5.3 新建驾驶员
-- 方法：`POST`
-- 路径：`/api/admin/drivers`
-
-### 5.4 更新驾驶员
-- 方法：`PUT`
-- 路径：`/api/admin/drivers/{id}`
-
-### 5.5 删除驾驶员
-- 方法：`DELETE`
-- 路径：`/api/admin/drivers/{id}`
-
-### 5.6 更新驾驶员状态
-- 方法：`PATCH`
-- 路径：`/api/admin/drivers/{id}/status`
-
-请求：
-
-```json
-{
-  "status": "suspended"
-}
-```
-
-### 5.7 上传驾驶员头像
-- 方法：`POST`
-- 路径：`/api/admin/drivers/{id}/avatar`
-- Content-Type：`multipart/form-data`
-
-### 5.8 获取驾驶员违规历史
-- 方法：`GET`
-- 路径：`/api/admin/drivers/{id}/violations`
-
-返回：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": [
-    {
-      "id": "VIO_88021",
-      "time": "2026-04-26 14:30:00",
-      "type": "分心驾驶告警",
-      "riskLevel": "中风险"
-    }
-  ]
-}
-```
-
-说明：如果返回空数组，前端显示“暂无违规历史记录”。
-
-### 5.9 获取驾驶员安全画像
-- 方法：`GET`
-- 路径：`/api/admin/drivers/{id}/safety-profile`
-
-返回：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "status": "processing",
-    "scoreTrend": [],
-    "riskTags": [],
-    "summary": ""
-  }
-}
-```
-
-说明：当 `status = processing` 时，前端显示“安全画像生成中”。
-
-### 5.10 获取驾驶员电子档案
-- 方法：`GET`
-- 路径：`/api/admin/drivers/{id}/documents`
-
-返回：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": [
-    {
-      "name": "身份证正面",
-      "uploaded": true,
-      "fileUrl": "https://example.com/id-front.jpg"
-    },
-    {
-      "name": "驾驶员副页",
-      "uploaded": false,
-      "fileUrl": null
-    }
-  ]
-}
-```
-
-### 5.11 上传驾驶员电子档案
-- 方法：`POST`
-- 路径：`/api/admin/drivers/{id}/documents`
-- Content-Type：`multipart/form-data`
-
-表单字段：
-- `docType`
-- `file`
-
-### 5.12 获取驾驶员月度报告列表
-- 方法：`GET`
-- 路径：`/api/admin/drivers/{id}/monthly-reports`
-
-返回：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": ["2026.04", "2026.03", "2026.02"]
-}
-```
-
-### 5.13 获取单月报告详情
-- 方法：`GET`
-- 路径：`/api/admin/drivers/{id}/monthly-reports/{month}`
+这些不影响当前前端基础联调和 CRUD。
 
 ---
 
-## 6. 违规管理模块
+## 8. 测试结论与当前阻塞
 
-### 6.1 获取违规记录列表
-- 方法：`GET`
-- 路径：`/api/admin/violations`
+### 8.1 已完成
 
-查询参数：
-- `keyword`
-- `driverId`
-- `riskLevel`
-- `reviewStatus`
-- `page`
-- `pageSize`
+我已经完成：
 
-### 6.2 获取违规详情
-- 方法：`GET`
-- 路径：`/api/admin/violations/{id}`
+- 后端控制器、Service、实体、Mapper 扩展
+- Knife4j 接入配置
+- MyBatis-Plus 分页配置
+- 模拟数据自动初始化
+- 基础静态校验
 
-### 6.3 审核违规记录
-- 方法：`POST`
-- 路径：`/api/admin/violations/{id}/review`
+### 8.2 已通过的检查
 
-请求：
+已通过本地代码诊断，无明显 Java 语法 / IDE lint 错误。
 
-```json
-{
-  "reviewStatus": "CONFIRMED",
-  "reviewNote": "确认违规，保留扣分"
-}
+### 8.3 当前未完成的“真实启动验证”原因
+
+当前机器存在 **Maven 仓库 DNS 解析失败** 问题，表现为：
+
+- 无法解析 `maven.aliyun.com`
+- 无法解析 `repo.maven.apache.org`
+
+因此现在阻塞在：
+
+- 依赖下载
+- `mvn compile`
+- `mvn spring-boot:run`
+- 接口真实启动后联调
+
+也就是说：
+
+**现在不是代码先报编译错误，而是当前环境无法联网解析 Maven 依赖源。**
+
+---
+
+## 9. 你本地启动成功后的验收清单
+
+当你的 Maven 网络恢复后，请按下面清单验收：
+
+### 9.1 编译
+
+```bash
+mvn -f backend/pom.xml clean compile
 ```
 
-### 6.4 导出违规记录
-- 方法：`GET`
-- 路径：`/api/admin/violations/export`
+### 9.2 启动
 
----
-
-## 7. 驾驶员端违规与申诉模块
-
-### 7.1 获取我的违规记录
-- 方法：`GET`
-- 路径：`/api/driver/me/violations`
-
-### 7.2 获取我的违规详情
-- 方法：`GET`
-- 路径：`/api/driver/me/violations/{id}`
-
-### 7.3 提交申诉
-- 方法：`POST`
-- 路径：`/api/driver/me/violations/{id}/appeals`
-
-请求：
-
-```json
-{
-  "reason": "请详细描述申诉原因",
-  "attachments": [
-    "https://example.com/file1.mp4"
-  ]
-}
+```bash
+mvn -f backend/pom.xml spring-boot:run
 ```
 
-### 7.4 获取我的申诉列表
-- 方法：`GET`
-- 路径：`/api/driver/me/appeals`
+### 9.3 打开接口文档
 
-### 7.5 获取申诉详情
-- 方法：`GET`
-- 路径：`/api/driver/me/appeals/{id}`
+访问：
 
----
-
-## 8. 监控与回放模块
-
-### 8.1 获取监控总览
-- 方法：`GET`
-- 路径：`/api/admin/monitor/overview`
-
-### 8.2 获取实时流列表
-- 方法：`GET`
-- 路径：`/api/admin/monitor/streams`
-
-### 8.3 获取单个流详情
-- 方法：`GET`
-- 路径：`/api/admin/monitor/streams/{id}`
-
-### 8.4 获取回放行程列表
-- 方法：`GET`
-- 路径：`/api/admin/playback/sessions`
-
-### 8.5 获取回放详情
-- 方法：`GET`
-- 路径：`/api/admin/playback/sessions/{id}`
-
-### 8.6 获取回放媒体地址
-- 方法：`GET`
-- 路径：`/api/admin/playback/sessions/{id}/media`
-
----
-
-## 9. 仪表盘与统计模块
-
-### 9.1 获取管理员首页概览
-- 方法：`GET`
-- 路径：`/api/admin/dashboard/overview`
-
-### 9.2 获取驾驶员增长趋势
-- 方法：`GET`
-- 路径：`/api/admin/dashboard/driver-growth`
-
-### 9.3 获取准驾类型分布
-- 方法：`GET`
-- 路径：`/api/admin/dashboard/license-distribution`
-
-### 9.4 获取安全评分统计
-- 方法：`GET`
-- 路径：`/api/admin/dashboard/safety-stats`
-
-### 9.5 获取待审核概览
-- 方法：`GET`
-- 路径：`/api/admin/dashboard/pending-summary`
-
----
-
-## 10. 超级管理员模块
-
-### 10.1 获取管理员列表
-- 方法：`GET`
-- 路径：`/api/super-admin/admins`
-
-### 10.2 新建管理员
-- 方法：`POST`
-- 路径：`/api/super-admin/admins`
-
-### 10.3 更新管理员
-- 方法：`PUT`
-- 路径：`/api/super-admin/admins/{id}`
-
-### 10.4 更新管理员状态
-- 方法：`PATCH`
-- 路径：`/api/super-admin/admins/{id}/status`
-
----
-
-## 11. 文件上传模块
-
-### 11.1 通用文件上传
-- 方法：`POST`
-- 路径：`/api/files/upload`
-- Content-Type：`multipart/form-data`
-
-返回：
-
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "fileName": "id-card-front.jpg",
-    "fileUrl": "https://example.com/upload/id-card-front.jpg",
-    "fileSize": 123456,
-    "mimeType": "image/jpeg"
-  }
-}
+```text
+http://localhost:8080/doc.html
 ```
 
----
+### 9.4 验证接口
 
-## 12. 健康检查
+至少验证：
 
-### 12.1 服务健康检查
-- 方法：`GET`
-- 路径：`/api/health/ping`
-
-### 12.2 Redis 健康检查
-- 方法：`GET`
-- 路径：`/api/health/redis`
-
----
-
-## 13. 数据库改动结论
-
-为保证前端后续只接接口、不改 UI，数据库需要执行：
-
-- `docs/database-upgrade-v2.sql`
-
-核心新增能力包括：
-- 系统通知表
-- 消息已读状态表
-- 驾驶员电子档案表
-- 驾驶员月度报告表
-- 驾驶员安全画像表
-- 文件上传记录表
-- 驾驶员聚合快照表
-- `driver_profile` 补工号、准驾类型、评分等字段
-- `violation_record` 补审核字段
+- 登录成功
+- `me` 成功
+- 消息列表成功
+- 驾驶员列表成功
+- 驾驶员详情成功
+- 新增驾驶员成功
+- 新增消息成功
+- 新增月报成功
 
 ---
 
-## 14. 推荐后端开发顺序
+## 10. 后续建议
 
-第一阶段：
-1. Auth/JWT
-2. Notification 模块
-3. Driver 模块
-4. Driver Documents 模块
-5. Driver Safety Profile 模块
-6. Driver Monthly Reports 模块
-7. Violation 模块
+下一步建议继续做：
 
-第二阶段：
-1. Dashboard 聚合接口
-2. Monitor / Playback
-3. Super Admin 管理
-4. 文件上传统一接入 MinIO/本地存储
+1. 真正的 token 鉴权
+2. 文件上传接口
+3. 违规记录 CRUD
+4. 安全画像详情接口
+5. 视频相关接口
+6. 操作日志自动记录
 
----
+如果你要我继续，我下一步会直接补：
 
-## 15. 注意事项
-
-1. 当前 `backend/src/main/resources/application.yml` 中包含邮件账号和授权码，建议改为环境变量。
-2. 若 MySQL 版本低于 8，`JSON` 字段仍可用，但 `ADD COLUMN IF NOT EXISTS` 兼容性需确认。
-3. 若你的 MySQL 版本不支持某些 `IF NOT EXISTS` 语法，可拆成显式迁移脚本执行。
+- `JWT + 登录态拦截`
+- `违规记录 CRUD`
+- `操作日志` 
+- `文件上传占位接口`
