@@ -208,6 +208,7 @@ const isAdding = ref(false);
 const editForm = ref<Partial<Driver>>({});
 const showReportView = ref(false);
 const activeReportMonth = ref('');
+const newDriverDraftId = ref<string | null>(null);
 
 const avatarInput = ref<HTMLInputElement | null>(null);
 const docInput = ref<HTMLInputElement | null>(null);
@@ -313,9 +314,9 @@ const startEditing = () => {
 };
 
 const startAdding = () => {
-  isAdding.value = true;
-  editForm.value = {
-    id: Date.now().toString(),
+  const draftId = Date.now().toString();
+  const draftDriver: Driver = {
+    id: draftId,
     name: '新驾驶员',
     employeeId: 'EMP' + Math.floor(Math.random() * 10000),
     avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=placeholder',
@@ -338,13 +339,23 @@ const startAdding = () => {
     age: 20,
     address: ''
   };
+
+  drivers.value.unshift(draftDriver);
+  newDriverDraftId.value = draftId;
+  selectedDriverId.value = draftId;
+  isAdding.value = true;
+  editForm.value = { ...draftDriver };
   showDetail.value = true;
   activeTab.value = 'info';
 };
 
 const saveDriver = () => {
   if (isAdding.value) {
-    drivers.value.push(editForm.value as Driver);
+    const index = drivers.value.findIndex(d => d.id === editForm.value.id);
+    if (index !== -1) {
+      drivers.value[index] = { ...editForm.value } as Driver;
+    }
+    newDriverDraftId.value = null;
   } else if (isEditing.value) {
     const index = drivers.value.findIndex(d => d.id === editForm.value.id);
     if (index !== -1) {
@@ -358,12 +369,28 @@ const saveDriver = () => {
 
 const cancelEdit = () => {
   if (isAdding.value) {
+    if (newDriverDraftId.value) {
+      drivers.value = drivers.value.filter(d => d.id !== newDriverDraftId.value);
+      newDriverDraftId.value = null;
+    }
     showDetail.value = false;
+    selectedDriverId.value = null;
     isAdding.value = false;
+    editForm.value = {};
   } else {
     isEditing.value = false;
   }
 };
+
+watch(showDetail, (isOpen) => {
+  if (!isOpen && isAdding.value && newDriverDraftId.value) {
+    drivers.value = drivers.value.filter(d => d.id !== newDriverDraftId.value);
+    newDriverDraftId.value = null;
+    selectedDriverId.value = null;
+    isAdding.value = false;
+    editForm.value = {};
+  }
+});
 
 const confirmDelete = (id: string) => {
   driverToDelete.value = id;
