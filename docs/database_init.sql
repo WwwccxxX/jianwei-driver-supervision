@@ -76,9 +76,13 @@ CREATE TABLE `driver_profile` (
   `emergency_phone` VARCHAR(32) DEFAULT NULL COMMENT '紧急联系电话',
   `hire_date` DATE DEFAULT NULL COMMENT '入职日期',
   `photo_url` VARCHAR(255) DEFAULT NULL COMMENT '证件照URL',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态：0-禁用 1-在岗',
+  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态：0-停用 1-在岗 2-休假',
   `score` DECIMAL(6,2) NOT NULL DEFAULT 100.00 COMMENT '当前综合安全分',
   `safety_rating` DECIMAL(3,1) NOT NULL DEFAULT 5.0 COMMENT '安全评级（前端 safetyRating）',
+  `last_medical_check` DATE DEFAULT NULL COMMENT '最近体检日期',
+  `last_login_time` DATETIME DEFAULT NULL COMMENT '最近登录时间（档案冗余）',
+  `total_trips` INT NOT NULL DEFAULT 0 COMMENT '累计行程次数',
+  `total_violations` INT NOT NULL DEFAULT 0 COMMENT '累计违规次数',
   `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -123,6 +127,43 @@ CREATE TABLE `driver_vehicle_bind` (
   CONSTRAINT `fk_bind_driver` FOREIGN KEY (`driver_id`) REFERENCES `driver_profile`(`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_bind_vehicle` FOREIGN KEY (`vehicle_id`) REFERENCES `vehicle_info`(`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='驾驶员车辆绑定关系表';
+
+DROP TABLE IF EXISTS `driver_document`;
+CREATE TABLE `driver_document` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `driver_id` BIGINT NOT NULL COMMENT '驾驶员ID（driver_profile.id）',
+  `doc_type` VARCHAR(32) NOT NULL COMMENT '材料类型：id_card_front/id_card_back/license_main/license_sub/health_cert/contract',
+  `doc_name` VARCHAR(64) NOT NULL COMMENT '材料展示名称',
+  `file_url` VARCHAR(255) DEFAULT NULL COMMENT '文件地址',
+  `upload_status` TINYINT NOT NULL DEFAULT 0 COMMENT '上传状态：0-待上传 1-已上传',
+  `upload_time` DATETIME DEFAULT NULL COMMENT '上传时间',
+  `expire_date` DATE DEFAULT NULL COMMENT '证照到期日期',
+  `remark` VARCHAR(255) DEFAULT NULL COMMENT '备注',
+  `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_driver_doc_type` (`driver_id`, `doc_type`),
+  CONSTRAINT `fk_driver_document_driver` FOREIGN KEY (`driver_id`) REFERENCES `driver_profile`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='驾驶员电子档案材料表';
+
+DROP TABLE IF EXISTS `driver_safety_profile`;
+CREATE TABLE `driver_safety_profile` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `driver_id` BIGINT NOT NULL COMMENT '驾驶员ID（driver_profile.id）',
+  `profile_status` TINYINT NOT NULL DEFAULT 0 COMMENT '画像状态：0-生成中 1-已就绪 2-失败',
+  `profile_score` DECIMAL(6,2) DEFAULT NULL COMMENT '画像综合分',
+  `risk_tags_json` JSON DEFAULT NULL COMMENT '风险标签JSON数组',
+  `trend_json` JSON DEFAULT NULL COMMENT '趋势图JSON',
+  `summary` VARCHAR(1000) DEFAULT NULL COMMENT '画像摘要',
+  `last_calculated_time` DATETIME DEFAULT NULL COMMENT '最后计算时间',
+  `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_driver_safety_profile` (`driver_id`),
+  CONSTRAINT `fk_driver_safety_profile_driver` FOREIGN KEY (`driver_id`) REFERENCES `driver_profile`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='驾驶员安全画像表';
 
 -- =========================
 -- 3. 驾驶行程（核心表）
@@ -349,11 +390,12 @@ DROP TABLE IF EXISTS `monthly_report`;
 CREATE TABLE `monthly_report` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `driver_id` BIGINT NOT NULL COMMENT '驾驶员ID（driver_profile.id）',
-  `report_month` CHAR(7) NOT NULL COMMENT '报告月份，格式YYYY-MM',
+  `report_month` CHAR(7) NOT NULL COMMENT '报告月份，格式yyyy.MM',
   `report_title` VARCHAR(128) NOT NULL COMMENT '报告标题',
   `report_summary` TEXT COMMENT '报告摘要',
   `avg_session_score` DECIMAL(6,2) DEFAULT NULL COMMENT '当月行程平均分',
   `total_violations` INT DEFAULT 0 COMMENT '当月违规总数',
+  `report_json` JSON DEFAULT NULL COMMENT '月报详情JSON',
   `pdf_url` VARCHAR(255) DEFAULT NULL COMMENT 'PDF文件URL',
   `generate_status` TINYINT NOT NULL DEFAULT 0 COMMENT '生成状态：0-待生成 1-已生成 2-生成失败',
   `push_status` TINYINT NOT NULL DEFAULT 0 COMMENT '推送状态：0-未推送 1-已推送',
@@ -368,76 +410,47 @@ CREATE TABLE `monthly_report` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='月度报告表';
 
 -- =========================
--- 8. 公告、系统提示与操作日志
+-- 8. 公告与操作日志
 -- =========================
 
 DROP TABLE IF EXISTS `announcement`;
 CREATE TABLE `announcement` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `title` VARCHAR(128) NOT NULL COMMENT '公告标题',
-  `content` TEXT NOT NULL COMMENT '公告内容',
-  `publisher_id` BIGINT NOT NULL COMMENT '发布人ID（sys_user.id）',
-  `is_top` TINYINT NOT NULL DEFAULT 0 COMMENT '是否置顶：0-否 1-是',
+  `title` VARCHAR(128) NOT NULL COMMENT '消息标题',
+  `content` TEXT NOT NULL COMMENT '消息内容',
+  `type` VARCHAR(32) NOT NULL COMMENT '消息类型：notice/alert/policy/assessment/internal',
+  `author_name` VARCHAR(64) DEFAULT NULL COMMENT '来源/作者展示名',
+  `publisher_id` BIGINT DEFAULT NULL COMMENT '发布人ID（sys_user.id）',
+  `target_role` TINYINT DEFAULT NULL COMMENT '目标角色：NULL-全员 1-超级管理员 2-管理员 3-驾驶员',
+  `target_user_id` BIGINT DEFAULT NULL COMMENT '指定接收用户ID，为空表示群发',
+  `is_pinned` TINYINT NOT NULL DEFAULT 0 COMMENT '是否置顶：0-否 1-是',
   `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态：0-草稿 1-已发布 2-下线',
   `publish_time` DATETIME DEFAULT NULL COMMENT '发布时间',
+  `read_count` INT NOT NULL DEFAULT 0 COMMENT '已读人数缓存值',
   `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  CONSTRAINT `fk_announcement_publisher` FOREIGN KEY (`publisher_id`) REFERENCES `sys_user`(`id`) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='公告表';
+  KEY `idx_announcement_type` (`type`),
+  KEY `idx_announcement_publish_time` (`publish_time`),
+  CONSTRAINT `fk_announcement_publisher` FOREIGN KEY (`publisher_id`) REFERENCES `sys_user`(`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_announcement_target_user` FOREIGN KEY (`target_user_id`) REFERENCES `sys_user`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='公告与系统消息表';
 
 DROP TABLE IF EXISTS `announcement_read`;
 CREATE TABLE `announcement_read` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `announcement_id` BIGINT NOT NULL COMMENT '公告ID（announcement.id）',
+  `announcement_id` BIGINT NOT NULL COMMENT '消息ID（announcement.id）',
   `user_id` BIGINT NOT NULL COMMENT '用户ID（sys_user.id）',
   `read_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '阅读时间',
   `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_read` (`announcement_id`, `user_id`),
+  UNIQUE KEY `uk_announcement_read` (`announcement_id`, `user_id`),
   CONSTRAINT `fk_read_announcement` FOREIGN KEY (`announcement_id`) REFERENCES `announcement`(`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_read_user` FOREIGN KEY (`user_id`) REFERENCES `sys_user`(`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='公告已读记录表';
-
-DROP TABLE IF EXISTS `sys_notification`;
-CREATE TABLE `sys_notification` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `title` VARCHAR(128) NOT NULL COMMENT '系统提示标题',
-  `content` TEXT NOT NULL COMMENT '系统提示内容',
-  `type` VARCHAR(32) NOT NULL COMMENT '消息类型：notice/alert/policy/assessment/internal',
-  `publisher_id` BIGINT NOT NULL COMMENT '发布人ID（sys_user.id）',
-  `target_role` TINYINT DEFAULT NULL COMMENT '目标角色：NULL-全员 1-超级管理员 2-管理员 3-驾驶员',
-  `target_user_id` BIGINT DEFAULT NULL COMMENT '指定接收用户ID，为空表示按角色群发',
-  `is_top` TINYINT NOT NULL DEFAULT 0 COMMENT '是否置顶：0-否 1-是',
-  `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态：0-草稿 1-已发布 2-下线',
-  `publish_time` DATETIME DEFAULT NULL COMMENT '发布时间',
-  `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
-  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  PRIMARY KEY (`id`),
-  KEY `idx_notification_target_role` (`target_role`),
-  KEY `idx_notification_target_user_id` (`target_user_id`),
-  CONSTRAINT `fk_notification_publisher` FOREIGN KEY (`publisher_id`) REFERENCES `sys_user`(`id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_notification_target_user` FOREIGN KEY (`target_user_id`) REFERENCES `sys_user`(`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统提示消息表';
-
-DROP TABLE IF EXISTS `sys_notification_read`;
-CREATE TABLE `sys_notification_read` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `notification_id` BIGINT NOT NULL COMMENT '系统提示ID（sys_notification.id）',
-  `user_id` BIGINT NOT NULL COMMENT '用户ID（sys_user.id）',
-  `read_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '阅读时间',
-  `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
-  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_notification_read` (`notification_id`, `user_id`),
-  CONSTRAINT `fk_notification_read_notification` FOREIGN KEY (`notification_id`) REFERENCES `sys_notification`(`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_notification_read_user` FOREIGN KEY (`user_id`) REFERENCES `sys_user`(`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统提示已读记录表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='公告与系统消息已读记录表';
 
 DROP TABLE IF EXISTS `operation_log`;
 CREATE TABLE `operation_log` (
