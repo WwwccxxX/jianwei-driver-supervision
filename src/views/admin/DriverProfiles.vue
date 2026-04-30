@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onUnmounted, onMounted, inject } from 'vue';
+import { ref, computed, watch, nextTick, onUnmounted, onMounted } from 'vue';
 import { 
   User, Users, Search, Filter, Mail, Phone, MapPin, 
   ShieldCheck, AlertCircle, TrendingUp, TrendingDown,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-vue-next';
 import * as echarts from 'echarts';
 import { useTheme } from '../../composables/useTheme';
+import { createDriver, deleteDriver as deleteDriverApi, fetchDriverDetail, fetchDrivers, updateDriver, type DriverProfile as ApiDriverProfile } from '../../api/driver';
 
 const props = defineProps<{
   activeSubTab: string;
@@ -62,232 +63,8 @@ interface Driver {
   monthlyReports: string[];
 }
 
-// --- Mock Data ---
-const drivers = ref<Driver[]>([
-  {
-    id: '1',
-    name: '张建军',
-    employeeId: 'EMP88021',
-    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Felix',
-    phone: '138-0012-8890',
-    email: 'zhang.jj@fleet.com',
-    entryDate: '2020-05-12',
-    status: 'active',
-    isOnline: true,
-    vehiclePlate: '粤A·88888',
-    score: 96,
-    safetyRating: 4.8,
-    tags: ['金牌驾驶员', '十年无事故'],
-    password: 'password123',
-    licenseType: 'A1',
-    lastMedicalCheck: '2026-01-15',
-    lastLogin: '2026-04-26 09:30',
-    totalTrips: 1250,
-    totalViolations: 2,
-    gender: '男',
-    age: 42,
-    address: '广东省广州市天河区珠江新城102号',
-    safetyProfileStatus: 'ready',
-    violations: [
-      { id: 'VIO_88021', time: '2026-04-26 14:30', type: '分心驾驶告警', riskLevel: '中风险' },
-      { id: 'VIO_88022', time: '2026-04-18 09:15', type: '超速提醒', riskLevel: '低风险' }
-    ],
-    docs: [
-      { name: '身份证正面', uploaded: true },
-      { name: '身份证反面', uploaded: true },
-      { name: '驾驶员正页', uploaded: true },
-      { name: '驾驶员副页', uploaded: true },
-      { name: '健康证明', uploaded: true },
-      { name: '岗位合约', uploaded: true }
-    ],
-    monthlyReports: ['2026.04', '2026.03', '2026.02', '2026.01']
-  },
-  {
-    id: '2',
-    name: '李伟强',
-    employeeId: 'EMP88025',
-    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka',
-    phone: '139-2234-1234',
-    email: 'li.wq@fleet.com',
-    entryDate: '2021-11-03',
-    status: 'active',
-    isOnline: false,
-    vehiclePlate: '粤B·77777',
-    score: 82,
-    safetyRating: 4.2,
-    tags: ['新晋员工'],
-    password: 'pws' + Math.floor(Math.random() * 1000),
-    licenseType: 'A2',
-    lastMedicalCheck: '2025-11-20',
-    lastLogin: '2026-04-25 18:20',
-    totalTrips: 450,
-    totalViolations: 5,
-    gender: '男',
-    age: 35,
-    address: '广东省广州市越秀区东风中路448号',
-    safetyProfileStatus: 'ready',
-    violations: [
-      { id: 'VIO_88025', time: '2026-04-25 18:20', type: '疲劳驾驶阈值', riskLevel: '高风险' },
-      { id: 'VIO_88026', time: '2026-04-22 07:50', type: '非工作时间驾驶', riskLevel: '中风险' }
-    ],
-    docs: [
-      { name: '身份证正面', uploaded: true },
-      { name: '身份证反面', uploaded: true },
-      { name: '驾驶员正页', uploaded: true },
-      { name: '驾驶员副页', uploaded: false },
-      { name: '健康证明', uploaded: true },
-      { name: '岗位合约', uploaded: true }
-    ],
-    monthlyReports: ['2026.04', '2026.03', '2026.02']
-  },
-  {
-    id: '3',
-    name: '王大明',
-    employeeId: 'EMP88102',
-    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Jack',
-    phone: '150-1122-5678',
-    email: 'wang.dm@fleet.com',
-    entryDate: '2019-02-24',
-    status: 'suspended',
-    isOnline: false,
-    vehiclePlate: '粤A·99999',
-    score: 65,
-    safetyRating: 3.5,
-    tags: ['多次疲劳驾驶'],
-    password: 'pws' + Math.floor(Math.random() * 1000),
-    licenseType: 'B1',
-    lastMedicalCheck: '2025-08-10',
-    lastLogin: '2026-04-20 14:15',
-    totalTrips: 2100,
-    totalViolations: 12,
-    gender: '男',
-    age: 48,
-    address: '广东省广州市海珠区新港中路397号',
-    safetyProfileStatus: 'ready',
-    violations: [
-      { id: 'VIO_88102', time: '2026-04-20 14:15', type: '疲劳驾驶阈值', riskLevel: '高风险' },
-      { id: 'VIO_88103', time: '2026-04-17 22:40', type: '急转弯超载', riskLevel: '高风险' }
-    ],
-    docs: [
-      { name: '身份证正面', uploaded: true },
-      { name: '身份证反面', uploaded: true },
-      { name: '驾驶员正页', uploaded: true },
-      { name: '驾驶员副页', uploaded: true },
-      { name: '健康证明', uploaded: false },
-      { name: '岗位合约', uploaded: true }
-    ],
-    monthlyReports: ['2026.04', '2026.03', '2026.02', '2026.01']
-  },
-  {
-    id: '4',
-    name: '赵子涵',
-    employeeId: 'EMP89056',
-    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Zoe',
-    phone: '186-5566-9012',
-    email: 'zhao.zh@fleet.com',
-    entryDate: '2023-04-12',
-    status: 'active',
-    isOnline: true,
-    vehiclePlate: '粤C·66666',
-    score: 91,
-    safetyRating: 4.6,
-    tags: ['技术能手'],
-    password: 'pws' + Math.floor(Math.random() * 1000),
-    licenseType: 'A2',
-    lastMedicalCheck: '2026-02-05',
-    lastLogin: '2026-04-26 10:05',
-    totalTrips: 320,
-    totalViolations: 1,
-    gender: '女',
-    age: 31,
-    address: '广东省广州市白云区云城东路515号',
-    safetyProfileStatus: 'ready',
-    violations: [
-      { id: 'VIO_89056', time: '2026-04-24 11:10', type: '超速提醒', riskLevel: '低风险' }
-    ],
-    docs: [
-      { name: '身份证正面', uploaded: true },
-      { name: '身份证反面', uploaded: true },
-      { name: '驾驶员正页', uploaded: true },
-      { name: '驾驶员副页', uploaded: true },
-      { name: '健康证明', uploaded: true },
-      { name: '岗位合约', uploaded: true }
-    ],
-    monthlyReports: ['2026.04', '2026.03']
-  },
-  {
-    id: '5',
-    name: '刘勇',
-    employeeId: 'EMP89122',
-    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Max',
-    phone: '137-9900-7766',
-    email: 'liu.y@fleet.com',
-    entryDate: '2018-09-30',
-    status: 'on-leave',
-    isOnline: false,
-    vehiclePlate: '粤A·55555',
-    score: 88,
-    safetyRating: 4.5,
-    tags: ['资深员工'],
-    password: 'pws' + Math.floor(Math.random() * 1000),
-    licenseType: 'A1',
-    lastMedicalCheck: '2025-12-12',
-    lastLogin: '2026-04-18 16:50',
-    totalTrips: 2800,
-    totalViolations: 3,
-    gender: '男',
-    age: 52,
-    address: '广东省广州市番禺区汉溪路128号',
-    safetyProfileStatus: 'ready',
-    violations: [
-      { id: 'VIO_89122', time: '2026-04-18 16:50', type: '分心驾驶告警', riskLevel: '中风险' }
-    ],
-    docs: [
-      { name: '身份证正面', uploaded: true },
-      { name: '身份证反面', uploaded: true },
-      { name: '驾驶员正页', uploaded: true },
-      { name: '驾驶员副页', uploaded: true },
-      { name: '健康证明', uploaded: true },
-      { name: '岗位合约', uploaded: false }
-    ],
-    monthlyReports: ['2026.04', '2026.03', '2026.02']
-  },
-  {
-    id: '6',
-    name: '孙梅',
-    employeeId: 'EMP90011',
-    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Mia',
-    phone: '135-4455-2233',
-    email: 'sun.m@fleet.com',
-    entryDate: '2024-01-15',
-    status: 'active',
-    isOnline: true,
-    vehiclePlate: '粤B·11223',
-    score: 93,
-    safetyRating: 4.7,
-    tags: ['文明驾驶员'],
-    password: 'pws' + Math.floor(Math.random() * 1000),
-    licenseType: 'B2',
-    lastMedicalCheck: '2026-03-01',
-    lastLogin: '2026-04-26 11:30',
-    totalTrips: 180,
-    totalViolations: 0,
-    gender: '女',
-    age: 28,
-    address: '广东省广州市黄埔区开创大道2399号',
-    safetyProfileStatus: 'processing',
-    violations: [],
-    docs: [
-      { name: '身份证正面', uploaded: true },
-      { name: '身份证反面', uploaded: true },
-      { name: '驾驶员正页', uploaded: false },
-      { name: '驾驶员副页', uploaded: false },
-      { name: '健康证明', uploaded: true },
-      { name: '岗位合约', uploaded: false }
-    ],
-    monthlyReports: []
-  }
-]);
+// --- Data ---
+const drivers = ref<Driver[]>([]);
 
 // --- State ---
 const searchText = ref('');
@@ -304,6 +81,28 @@ const editForm = ref<Partial<Driver>>({});
 const showReportView = ref(false);
 const activeReportMonth = ref('');
 const newDriverDraftId = ref<string | null>(null);
+const listLoading = ref(false);
+
+const mapDriver = (item: ApiDriverProfile): Driver => ({
+  ...item,
+  id: String(item.id),
+  avatar: item.avatar || '',
+});
+
+const loadDriverList = async () => {
+  listLoading.value = true;
+  try {
+    const data = await fetchDrivers({
+      keyword: searchText.value || undefined,
+      licenseType: licenseFilter.value === 'all' ? undefined : licenseFilter.value,
+      page: currentPage.value,
+      pageSize: pageSize.value,
+    });
+    drivers.value = data.list.map(mapDriver);
+  } finally {
+    listLoading.value = false;
+  }
+};
 
 const avatarInput = ref<HTMLInputElement | null>(null);
 const docInput = ref<HTMLInputElement | null>(null);
@@ -368,26 +167,10 @@ const uploadedDocCount = computed(() => selectedDriverDocs.value.filter(doc => d
 const selectedDriverMonthlyReports = computed(() => selectedDriver.value?.monthlyReports ?? []);
 const hasMonthlyReports = computed(() => selectedDriverMonthlyReports.value.length > 0);
 
-const filteredDrivers = computed(() => {
-  return drivers.value.filter(d => {
-    const lowerSearch = searchText.value.toLowerCase();
-    const matchesSearch = !searchText.value || 
-      d.name.toLowerCase().includes(lowerSearch) || 
-      d.employeeId.toLowerCase().includes(lowerSearch) ||
-      d.vehiclePlate.toLowerCase().includes(lowerSearch) ||
-      d.phone.includes(lowerSearch);
-    
-    const matchesLicense = licenseFilter.value === 'all' || d.licenseType === licenseFilter.value;
-    
-    return matchesSearch && matchesLicense;
-  });
-});
+const filteredDrivers = computed(() => drivers.value);
 
-const totalPages = computed(() => Math.ceil(filteredDrivers.value.length / pageSize.value));
-const paginatedDrivers = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value;
-  return filteredDrivers.value.slice(start, start + pageSize.value);
-});
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredDrivers.value.length / pageSize.value)));
+const paginatedDrivers = computed(() => filteredDrivers.value);
 
 // --- Password Masking ---
 const maskPassword = (pwd: string) => {
@@ -401,7 +184,11 @@ const exportDrivers = () => {
   // Logic to export drivers
   alert('驾驶员档案全量数据已准备导出...');
 };
-const openDetail = (id: string) => {
+const openDetail = async (id: string) => {
+  const detail = await fetchDriverDetail(Number(id));
+  const mapped = mapDriver(detail);
+  const index = drivers.value.findIndex(d => d.id === id);
+  if (index !== -1) drivers.value[index] = mapped;
   selectedDriverId.value = id;
   showDetail.value = true;
   activeTab.value = 'info';
@@ -463,23 +250,39 @@ const startAdding = () => {
   activeTab.value = 'info';
 };
 
-const saveDriver = () => {
+const saveDriver = async () => {
   editForm.value.totalViolations = editForm.value.violations?.length ?? 0;
+  const payload = {
+    createdBy: 1,
+    name: editForm.value.name,
+    employeeId: editForm.value.employeeId,
+    idCardNo: '440100199001011234',
+    licenseNo: editForm.value.employeeId,
+    licenseType: editForm.value.licenseType,
+    gender: editForm.value.gender === '女' ? 2 : 1,
+    birthDate: '1990-01-01',
+    address: editForm.value.address,
+    emergencyContact: '家属',
+    emergencyPhone: editForm.value.phone,
+    hireDate: editForm.value.entryDate,
+    photoUrl: editForm.value.avatar,
+    status: editForm.value.status === 'suspended' ? 0 : editForm.value.status === 'on-leave' ? 2 : 1,
+    lastMedicalCheck: editForm.value.lastMedicalCheck === '-' ? null : editForm.value.lastMedicalCheck,
+    email: editForm.value.email,
+    phone: editForm.value.phone,
+    avatarUrl: editForm.value.avatar,
+    password: editForm.value.password || '123456'
+  };
   if (isAdding.value) {
-    const index = drivers.value.findIndex(d => d.id === editForm.value.id);
-    if (index !== -1) {
-      drivers.value[index] = { ...editForm.value } as Driver;
-    }
+    await createDriver(payload);
     newDriverDraftId.value = null;
-  } else if (isEditing.value) {
-    const index = drivers.value.findIndex(d => d.id === editForm.value.id);
-    if (index !== -1) {
-      drivers.value[index] = { ...editForm.value } as Driver;
-    }
+  } else if (isEditing.value && editForm.value.id) {
+    await updateDriver(Number(editForm.value.id), payload);
   }
+  await loadDriverList();
+  if (editForm.value.id) selectedDriverId.value = String(editForm.value.id);
   isEditing.value = false;
   isAdding.value = false;
-  selectedDriverId.value = editForm.value.id || null;
 };
 
 const cancelEdit = () => {
@@ -512,9 +315,10 @@ const confirmDelete = (id: string) => {
   showDeleteConfirm.value = true;
 };
 
-const deleteDriver = () => {
+const deleteDriver = async () => {
   if (driverToDelete.value) {
-    drivers.value = drivers.value.filter(d => d.id !== driverToDelete.value);
+    await deleteDriverApi(Number(driverToDelete.value));
+    await loadDriverList();
     showDeleteConfirm.value = false;
     driverToDelete.value = null;
   }
@@ -700,7 +504,11 @@ const initSafetyChart = () => {
   safetyChart.setOption(option);
 };
 
-watch([activeTab, showDetail, () => props.activeSubTab], async (newVal) => {
+watch([searchText, licenseFilter, currentPage, pageSize], () => {
+  loadDriverList().catch(() => undefined);
+});
+
+watch([activeTab, showDetail, () => props.activeSubTab], async () => {
   if (showDetail.value && activeTab.value === 'radar') {
     await nextTick();
     setTimeout(initSafetyChart, 100);
@@ -712,6 +520,7 @@ watch([activeTab, showDetail, () => props.activeSubTab], async (newVal) => {
 });
 
 onMounted(async () => {
+  await loadDriverList();
   if (props.activeSubTab === 'all-drivers') {
     await nextTick();
     setTimeout(initAnalyticsCharts, 100);

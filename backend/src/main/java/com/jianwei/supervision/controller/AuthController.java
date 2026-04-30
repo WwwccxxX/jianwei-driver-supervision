@@ -1,6 +1,7 @@
 package com.jianwei.supervision.controller;
 
 import com.jianwei.supervision.common.ApiResponse;
+import com.jianwei.supervision.common.UserContextHolder;
 import com.jianwei.supervision.dto.auth.AdminApplyRequest;
 import com.jianwei.supervision.dto.auth.LoginRequest;
 import com.jianwei.supervision.dto.auth.ReviewAdminApplyRequest;
@@ -34,13 +35,13 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ApiResponse<CurrentUserResponse> me(@RequestParam(defaultValue = "1") Long userId) {
-        return ApiResponse.success(authService.currentUser(userId));
+    public ApiResponse<CurrentUserResponse> me() {
+        return ApiResponse.success(authService.currentUser(UserContextHolder.getUserId()));
     }
 
     @PostMapping("/logout")
-    public ApiResponse<Object> logout(@RequestParam(defaultValue = "1") Long userId) {
-        authService.logout(userId);
+    public ApiResponse<Object> logout() {
+        authService.logout(UserContextHolder.getUserId());
         return ApiResponse.success();
     }
 

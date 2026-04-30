@@ -475,10 +475,74 @@ CREATE TABLE `operation_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作日志表';
 
 -- =========================
--- 9. 初始化默认账号
+-- 9. 初始化默认账号与模拟数据
 -- =========================
--- 超级管理员 wcxt / 111（实际开发中密码应加密，这里仅为占位）
-INSERT INTO `sys_user` (`username`, `password`, `role`, `real_name`, `status`, `remark`)
-VALUES ('wcxt', '111', 1, '超级管理员', 1, '初始化账号');
+-- 默认管理员：admin@example.com / 111（明文仅用于 SQL 初始化，后端启动后会自动更新为 BCrypt）
+INSERT INTO `sys_user` (`id`, `username`, `password`, `role`, `real_name`, `email`, `phone`, `status`, `remark`)
+VALUES (1, 'wcxt', '111', 1, '超级管理员', 'admin@example.com', '13800000000', 1, '初始化账号');
+
+INSERT INTO `sys_user` (`id`, `username`, `password`, `role`, `real_name`, `email`, `phone`, `avatar_url`, `status`, `remark`) VALUES
+(2, 'driver01', '123456', 3, '张建军', 'zhang.jj@fleet.com', '13800128890', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver01', 1, '模拟驾驶员'),
+(3, 'driver02', '123456', 3, '李伟强', 'li.wq@fleet.com', '13922341234', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver02', 1, '模拟驾驶员'),
+(4, 'driver03', '123456', 3, '孙梅', 'sun.m@fleet.com', '13544552233', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver03', 1, '模拟驾驶员');
+
+INSERT INTO `driver_profile` (`id`, `user_id`, `created_by`, `employee_id`, `id_card_no`, `license_no`, `license_type`, `gender`, `birth_date`, `address`, `emergency_contact`, `emergency_phone`, `hire_date`, `photo_url`, `status`, `score`, `safety_rating`, `last_medical_check`, `last_login_time`, `total_trips`, `total_violations`) VALUES
+(1, 2, 1, 'EMP88021', '440100199001012121', 'LICEMP88021', 'A1', 1, '1990-01-01', '广东省广州市天河区示例地址', '家属', '13900000000', '2020-05-12', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver01', 1, 96.00, 4.8, '2026-03-01', '2026-04-30 09:30:00', 296, 2),
+(2, 3, 1, 'EMP88025', '440100199001012525', 'LICEMP88025', 'A2', 1, '1990-01-01', '广东省广州市天河区示例地址', '家属', '13900000000', '2020-05-12', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver02', 1, 82.00, 4.2, '2026-03-01', '2026-04-30 09:30:00', 282, 5),
+(3, 4, 1, 'EMP90011', '440100199001011111', 'LICEMP90011', 'B2', 2, '1994-01-01', '广东省广州市天河区示例地址', '家属', '13900000000', '2024-01-15', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver03', 1, 93.00, 4.7, '2026-03-01', '2026-04-30 09:30:00', 180, 0);
+
+INSERT INTO `vehicle_info` (`id`, `plate_no`, `vehicle_type`, `brand_model`, `device_sn`, `camera_channel_no`, `status`) VALUES
+(1, '粤A·88888', '大型客车', '宇通客车', 'DEV-EMP88021', 'CH-01', 1),
+(2, '粤B·77777', '大型客车', '宇通客车', 'DEV-EMP88025', 'CH-01', 1),
+(3, '粤B·11223', '大型客车', '宇通客车', 'DEV-EMP90011', 'CH-01', 1);
+
+INSERT INTO `driver_vehicle_bind` (`driver_id`, `vehicle_id`, `bind_start_time`, `is_current`) VALUES
+(1, 1, NOW(), 1), (2, 2, NOW(), 1), (3, 3, NOW(), 1);
+
+INSERT INTO `monitor_stream` (`driver_id`, `vehicle_id`, `stream_name`, `stream_url`, `stream_protocol`, `is_online`, `last_heartbeat_time`) VALUES
+(1, 1, '张建军实时监控', 'https://example.com/live/driver01.flv', 'flv', 1, NOW()),
+(2, 2, '李伟强实时监控', 'https://example.com/live/driver02.flv', 'flv', 0, NOW()),
+(3, 3, '孙梅实时监控', 'https://example.com/live/driver03.flv', 'flv', 1, NOW());
+
+INSERT INTO `driver_document` (`driver_id`, `doc_type`, `doc_name`, `file_url`, `upload_status`, `upload_time`) VALUES
+(1, 'id_card_front', '身份证正面', 'https://example.com/files/1/id_card_front.jpg', 1, NOW()),
+(1, 'id_card_back', '身份证反面', 'https://example.com/files/1/id_card_back.jpg', 1, NOW()),
+(1, 'license_main', '驾驶员正页', 'https://example.com/files/1/license_main.jpg', 1, NOW()),
+(1, 'license_sub', '驾驶员副页', 'https://example.com/files/1/license_sub.jpg', 1, NOW()),
+(1, 'health_cert', '健康证明', 'https://example.com/files/1/health_cert.jpg', 1, NOW()),
+(1, 'contract', '岗位合约', 'https://example.com/files/1/contract.jpg', 1, NOW()),
+(2, 'id_card_front', '身份证正面', 'https://example.com/files/2/id_card_front.jpg', 1, NOW()),
+(2, 'id_card_back', '身份证反面', 'https://example.com/files/2/id_card_back.jpg', 1, NOW()),
+(2, 'license_main', '驾驶员正页', 'https://example.com/files/2/license_main.jpg', 1, NOW()),
+(2, 'license_sub', '驾驶员副页', NULL, 0, NULL),
+(2, 'health_cert', '健康证明', 'https://example.com/files/2/health_cert.jpg', 1, NOW()),
+(2, 'contract', '岗位合约', 'https://example.com/files/2/contract.jpg', 1, NOW()),
+(3, 'id_card_front', '身份证正面', 'https://example.com/files/3/id_card_front.jpg', 1, NOW()),
+(3, 'id_card_back', '身份证反面', 'https://example.com/files/3/id_card_back.jpg', 1, NOW()),
+(3, 'license_main', '驾驶员正页', NULL, 0, NULL),
+(3, 'license_sub', '驾驶员副页', NULL, 0, NULL),
+(3, 'health_cert', '健康证明', 'https://example.com/files/3/health_cert.jpg', 1, NOW()),
+(3, 'contract', '岗位合约', NULL, 0, NULL);
+
+INSERT INTO `driver_safety_profile` (`driver_id`, `profile_status`, `profile_score`, `risk_tags_json`, `trend_json`, `summary`, `last_calculated_time`) VALUES
+(1, 1, 96.00, '[]', '[]', '当前驾驶习惯整体稳定', NOW()),
+(2, 0, 82.00, '[]', '[]', '安全画像生成中', NOW()),
+(3, 1, 93.00, '[]', '[]', '当前驾驶习惯整体稳定', NOW());
+
+INSERT INTO `violation_record` (`driver_id`, `vehicle_id`, `session_id`, `violation_type`, `violation_name`, `danger_level`, `algorithm_score`, `occur_time`, `duration_seconds`, `evidence_start_time`, `evidence_end_time`, `video_url`, `snapshot_url`, `process_status`) VALUES
+(1, 1, NULL, 1, '分心驾驶告警', 2, 0.82, NOW() - INTERVAL 2 DAY, 12, NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY + INTERVAL 12 SECOND, 'https://example.com/video/1.mp4', 'https://example.com/snap/1.jpg', 0),
+(2, 2, NULL, 2, '疲劳驾驶阈值', 3, 0.91, NOW() - INTERVAL 3 DAY, 18, NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY + INTERVAL 18 SECOND, 'https://example.com/video/2.mp4', 'https://example.com/snap/2.jpg', 0);
+
+INSERT INTO `monthly_report` (`driver_id`, `report_month`, `report_title`, `report_summary`, `avg_session_score`, `total_violations`, `report_json`, `generate_status`, `push_status`, `generate_time`, `push_time`) VALUES
+(1, '2026.04', '2026.04 月度安全报告', '本月驾驶表现整体稳定', 96.00, 2, '{}', 1, 1, NOW(), NOW()),
+(1, '2026.03', '2026.03 月度安全报告', '本月驾驶表现整体稳定', 95.00, 1, '{}', 1, 1, NOW(), NOW()),
+(2, '2026.04', '2026.04 月度安全报告', '本月驾驶表现整体稳定', 82.00, 5, '{}', 1, 1, NOW(), NOW());
+
+INSERT INTO `announcement` (`id`, `title`, `content`, `type`, `author_name`, `publisher_id`, `is_pinned`, `status`, `publish_time`, `read_count`) VALUES
+(1, '今日驾驶前核验已完成，请确认班次信息', '系统已为您完成今日驾驶资质、车辆状态与排班匹配校验。', 'notice', '调度中心', 1, 1, 1, NOW(), 86),
+(2, '检测到昨日存在 1 条待确认违规记录', '系统已识别到 1 条待确认违规记录，当前已进入人工复核流程。', 'alert', '安全风控引擎', 1, 1, 1, NOW(), 64),
+(3, '本周安全评分已更新', '您的本周综合安全评分已更新为 96 分。', 'assessment', '安全评估中心', 1, 0, 1, NOW(), 112),
+(4, '五一节前行车要求已发布', '节前高峰期间将加强长时驾驶、分心行为与超速行为监测。', 'policy', '合规办公室', 1, 0, 1, NOW(), 203),
+(5, '车载终端固件将于今晚自动更新', '今晚将进行车载终端静默升级。', 'internal', '设备运维中心', 1, 0, 1, NOW(), 157);
 
 SET FOREIGN_KEY_CHECKS = 1;

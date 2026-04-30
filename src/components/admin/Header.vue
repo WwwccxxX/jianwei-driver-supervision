@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { Search, Bell, Box, Wind, Cloud } from 'lucide-vue-next';
+import { Box, Wind, Cloud, Bell } from 'lucide-vue-next';
 import { useTheme, type Theme } from '../../composables/useTheme';
+import { useAnnouncements } from '../../composables/useAnnouncements';
+import { useAuth } from '../../composables/useAuth';
 
 const props = defineProps<{
   title: string;
@@ -14,18 +16,17 @@ const props = defineProps<{
 const emit = defineEmits(['update:activeSubTab', 'toggleAnnouncements']);
 
 const { currentTheme, themes, themeClasses } = useTheme();
+const { unreadCount, refreshUnreadCount } = useAnnouncements();
+const { currentUser } = useAuth();
 const currentTime = ref(new Date().toLocaleTimeString('zh-CN', { hour12: false }));
 
-const themeIcons: Record<string, any> = {
-  Box,
-  Wind,
-  Cloud
-};
+const themeIcons: Record<string, any> = { Box, Wind, Cloud };
 
 onMounted(() => {
   setInterval(() => {
     currentTime.value = new Date().toLocaleTimeString('zh-CN', { hour12: false });
   }, 1000);
+  refreshUnreadCount().catch(() => undefined);
 });
 </script>
 
@@ -39,7 +40,6 @@ onMounted(() => {
 
         <div v-if="subTabs.length" :class="['h-8 w-[1px] ml-10 mr-6 opacity-20 shrink-0', themeClasses.border]"></div>
 
-        <!-- Sub Nav Tabs -->
         <div class="flex items-center gap-8 overflow-x-auto no-scrollbar py-2">
           <button 
             v-for="sub in subTabs" 
@@ -51,21 +51,17 @@ onMounted(() => {
             ]"
           >
             {{ sub.label }}
-            <!-- Indicator -->
             <transition name="scale">
               <div v-if="activeSubTab === sub.id" class="absolute bottom-[-10px] left-0 right-0 h-[3px] bg-current rounded-full shadow-[0_0_10px_currentColor]"></div>
             </transition>
           </button>
         </div>
       </div>
+      <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+         <span class="text-3xl font-mono tracking-tighter leading-none">{{ currentTime }}</span>
+      </div>
 
       <div class="flex items-center gap-1">
-        <!-- Clock Integration -->
-        <div class="flex flex-col items-end">
-           <span class="text-3xl font-mono tracking-tighter leading-none">{{ currentTime }}</span>
-        </div>
-
-        <!-- Theme Switch Panel -->
         <div :class="['flex items-center p-1 rounded-full border transition-all', themeClasses.border, themeClasses.item]">
           <button 
             v-for="t in themes" 
@@ -81,19 +77,18 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- User & Action Space -->
         <div class="flex items-center gap-6 pl-8 border-l border-white/10 ml-4 h-12">
           <button :class="['p-2.5 border rounded-xl opacity-40 hover:opacity-100 transition-all relative', themeClasses.border, themeClasses.item]" @click="emit('toggleAnnouncements')">
             <Bell :size="18" />
-            <div class="absolute top-2 right-2 w-1.5 h-1.5 bg-red-500 rounded-full border border-current"></div>
+            <div v-if="unreadCount > 0" class="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-red-500 rounded-full text-[10px] font-bold text-white flex items-center justify-center">{{ unreadCount > 99 ? '99+' : unreadCount }}</div>
           </button>
           <div class="flex items-center gap-4 group cursor-pointer pl-4">
              <div class="flex flex-col items-end hidden lg:flex">
-                <span class="text-xs font-bold tracking-widest">{{ roleName || '超级管理员' }}</span>
-                <span :class="['text-[9px] font-mono opacity-30 uppercase', themeClasses.text]">{{ roleStatus || '安全权限已验证' }}</span>
+                <span class="text-xs font-bold tracking-widest">{{ currentUser?.realName || roleName || '超级管理员' }}</span>
+                <span :class="['text-[9px] font-mono opacity-30 uppercase', themeClasses.text]">{{ roleStatus || `账号: ${currentUser?.username || 'N/A'}` }}</span>
              </div>
              <div :class="['w-10 h-10 border rounded-xl p-0.5 overflow-hidden transition-all group-hover:scale-105', themeClasses.border]">
-                <img src="https://picsum.photos/seed/face/80/80" alt="Avatar" class="w-full h-full object-cover rounded-[10px] grayscale group-hover:grayscale-0 transition-all duration-700" />
+                <img :src="currentUser?.avatarUrl || 'https://picsum.photos/seed/face/80/80'" alt="Avatar" class="w-full h-full object-cover rounded-[10px] grayscale group-hover:grayscale-0 transition-all duration-700" />
              </div>
           </div>
         </div>

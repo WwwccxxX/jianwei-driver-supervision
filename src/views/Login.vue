@@ -1,45 +1,58 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Motion, Presence } from '@motionone/vue';
 import { ArrowLeft, Mail, Lock, ArrowRight, Eye, EyeOff } from 'lucide-vue-next';
 import LoginCharacters from '../components/LoginCharacters.vue';
+import { login } from '../api/auth';
+import { useAuth } from '../composables/useAuth';
 
 const router = useRouter();
-const email = ref('');
-const password = ref('');
+const { setAuth } = useAuth();
+const email = ref('admin@example.com');
+const password = ref('111');
 const showPassword = ref(false);
 const isTyping = ref(false);
 const isPasswordFocused = ref(false);
 const isLoginError = ref(false);
 const errorMessage = ref('');
+const isSubmitting = ref(false);
 
 const goBack = () => {
   router.push('/');
 };
 
-const handleLogin = () => {
+const handleLogin = async () => {
   if (!email.value || !password.value) {
     triggerError('请输入完整的登录信息');
     return;
   }
-  
-  // Mock login failure to show animation
-  errorMessage.value = '';
   const btn = document.querySelector('.btn-login') as HTMLButtonElement;
   if (btn) btn.disabled = true;
-  
-  setTimeout(() => {
+  isSubmitting.value = true;
+  errorMessage.value = '';
+  try {
+    const result = await login({ email: email.value, password: password.value });
+    setAuth(result.token, result.userInfo);
+    if (result.userInfo.role === 3) {
+      router.push('/driver');
+    } else if (result.userInfo.role === 1) {
+      router.push('/super-admin');
+    } else {
+      router.push('/admin');
+    }
+  } catch (error: any) {
+    triggerError(error?.response?.data?.message || '登录失败，请重试');
+  } finally {
     if (btn) btn.disabled = false;
-    triggerError('邮箱或密码错误，请重试');
-  }, 1500);
+    isSubmitting.value = false;
+  }
 };
 
 const triggerError = (msg: string) => {
   errorMessage.value = msg;
   isLoginError.value = true;
   isPasswordFocused.value = false;
-  
   setTimeout(() => {
     isLoginError.value = false;
   }, 2500);
@@ -56,13 +69,11 @@ const goToApply = () => {
 
 <template>
   <div class="relative min-h-screen flex items-center justify-center px-6 overflow-hidden bg-[#1a1a2e]">
-    <!-- Background Elements -->
     <div class="fixed inset-0 z-0">
       <div class="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-white/[0.02] rounded-full blur-[120px]" />
       <div class="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-white/[0.01] rounded-full blur-[120px]" />
     </div>
 
-    <!-- Animated Characters - Left -->
     <div class="fixed left-0 bottom-0 hidden xl:block z-10 opacity-40 hover:opacity-100 transition-opacity duration-500">
       <LoginCharacters 
         :is-typing="isTyping"
@@ -72,7 +83,6 @@ const goToApply = () => {
       />
     </div>
 
-    <!-- Animated Characters - Right -->
     <div class="fixed right-0 bottom-0 hidden xl:block z-10 opacity-40 hover:opacity-100 transition-opacity duration-500 scale-x-[-1]">
       <LoginCharacters 
         :is-typing="isTyping"
@@ -83,7 +93,6 @@ const goToApply = () => {
       />
     </div>
 
-    <!-- Back Button -->
     <Motion 
       @click="goBack"
       :initial="{ opacity: 0, x: -20 }"
@@ -94,7 +103,6 @@ const goToApply = () => {
       <span class="text-sm font-medium tracking-widest uppercase opacity-60">返回首页</span>
     </Motion>
 
-    <!-- Login Card -->
     <Motion 
       :initial="{ opacity: 0, y: 40 }"
       :animate="{ opacity: 1, y: 0 }"
@@ -158,7 +166,7 @@ const goToApply = () => {
 
         <div class="pt-4">
           <button class="btn-login w-full liquid-glass cta-button-glow animate-pulse-glow rounded-full py-6 text-sm font-bold text-foreground hover:scale-[1.02] transition-all interactive font-chinese flex items-center justify-center gap-3 group">
-            进入系统 <ArrowRight :size="18" class="group-hover:translate-x-1 transition-transform" />
+            {{ isSubmitting ? '登录中...' : '进入系统' }} <ArrowRight :size="18" class="group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
 

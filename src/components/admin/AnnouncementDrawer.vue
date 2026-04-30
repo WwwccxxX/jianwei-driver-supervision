@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { 
-  Megaphone, Bell, Search, ChevronRight, Pin, ShieldAlert,
-  Info, CheckCircle2, AlertTriangle, Send, X, ArrowUpRight
+  Megaphone, Search, Pin, Send, X, ArrowUpRight
 } from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
-
 import { useAnnouncements } from '../../composables/useAnnouncements';
 
 const props = defineProps<{
@@ -15,7 +13,7 @@ const props = defineProps<{
 const emit = defineEmits(['close']);
 
 const { themeClasses } = useTheme();
-const { announcements } = useAnnouncements();
+const { announcements, loadAnnouncements, openAnnouncement } = useAnnouncements();
 
 const searchText = ref('');
 const quickTags = ['全部', '待处理', '安全提醒', '评分反馈', '设备通知'];
@@ -59,26 +57,27 @@ const getTypeColor = (type: string) => {
 
 const activeAnnouncement = ref<any>(null);
 
-const openDetail = (a: any) => {
-  activeAnnouncement.value = a;
+const openDetail = async (a: any) => {
+  await openAnnouncement(a.id);
+  activeAnnouncement.value = { ...a, isRead: true };
 };
+
+onMounted(() => {
+  loadAnnouncements({ page: 1, pageSize: 50 });
+});
 </script>
 
 <template>
   <div class="fixed inset-0 z-[1000] pointer-events-none overflow-hidden">
-    <!-- Backdrop Overlay -->
     <transition name="fade">
       <div v-if="isOpen" 
            class="absolute inset-0 bg-black/60 backdrop-blur-md pointer-events-auto"
            @click="emit('close')"></div>
     </transition>
 
-    <!-- Side Panel -->
     <transition name="slide-right">
       <div v-if="isOpen" 
            :class="['absolute right-0 top-0 bottom-0 w-[500px] border-l shadow-[0_0_100px_rgba(0,0,0,0.5)] pointer-events-auto flex flex-col', themeClasses.surface, themeClasses.border]">
-        
-        <!-- Header HUD -->
         <header :class="['h-24 px-8 border-b flex items-center justify-between shrink-0', themeClasses.border]">
            <div class="flex items-center gap-4">
               <div class="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500">
@@ -94,7 +93,6 @@ const openDetail = (a: any) => {
            </button>
         </header>
 
-        <!-- Search & Quick Navigation -->
         <div class="p-8 pb-4 space-y-4 shrink-0">
            <div class="flex items-center gap-3 bg-black/20 rounded-2xl px-5 py-3.5 border border-white/5 focus-within:border-blue-500/40 transition-all">
               <Search :size="16" class="opacity-20" />
@@ -108,14 +106,9 @@ const openDetail = (a: any) => {
            </div>
         </div>
 
-        <!-- Feed Content -->
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar space-y-4">
            <div v-if="!activeAnnouncement" class="space-y-4">
-              <div v-for="a in filteredAnnouncements" 
-                   :key="a.id"
-                   @click="openDetail(a)"
-                   :class="['group p-6 rounded-[2rem] border cursor-pointer transition-all hover:translate-x-1', 
-                            a.isPinned ? 'border-amber-500/30 bg-amber-500/[0.03]' : 'border-white/5 hover:border-white/10']">
+              <div v-for="a in filteredAnnouncements" :key="a.id" @click="openDetail(a)" :class="['group p-6 rounded-[2rem] border cursor-pointer transition-all hover:translate-x-1', a.isPinned ? 'border-amber-500/30 bg-amber-500/[0.03]' : 'border-white/5 hover:border-white/10']">
                  <div class="flex flex-col gap-3">
                     <div class="flex items-center gap-2">
                         <span v-if="a.isPinned" class="flex items-center gap-1 text-[9px] font-black text-amber-500 uppercase tracking-widest bg-amber-500/10 px-2 py-0.5 rounded">
@@ -141,12 +134,10 @@ const openDetail = (a: any) => {
               </div>
            </div>
 
-           <!-- Detail View Inside Panel -->
            <div v-else class="space-y-8 animate-fade-in">
               <button @click="activeAnnouncement = null" class="flex items-center gap-2 text-[10px] font-black opacity-40 hover:opacity-100 transition-all uppercase tracking-widest">
                  <X :size="14" /> 返回列表
               </button>
-              
               <div class="space-y-6">
                  <div class="flex items-center gap-3">
                     <span :class="['px-4 py-1.5 rounded-full border text-[10px] font-black uppercase tracking-widest', getTypeColor(activeAnnouncement.type)]">
@@ -180,11 +171,7 @@ const openDetail = (a: any) => {
            </div>
         </div>
 
-        <!-- Panel Footer Footer -->
         <footer :class="['p-8 border-t flex flex-col gap-4', themeClasses.border]">
-           <button class="w-full py-4 bg-blue-600 text-white rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] shadow-xl shadow-blue-600/20 hover:bg-blue-500 transition-all flex items-center justify-center gap-3">
-              <Megaphone :size="14" /> 查看全部系统提示
-           </button>
            <p class="text-[9px] text-center opacity-30 font-black uppercase tracking-[0.3em]">消息状态由系统实时同步</p>
         </footer>
       </div>
@@ -193,37 +180,13 @@ const openDetail = (a: any) => {
 </template>
 
 <style scoped>
-.slide-right-enter-active, .slide-right-leave-active {
-  transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.slide-right-enter-from, .slide-right-leave-to {
-  transform: translateX(100%);
-  opacity: 0.5;
-}
-
-.fade-enter-active, .fade-leave-active {
-  transition: opacity 0.5s ease;
-}
-.fade-enter-from, .fade-leave-to {
-  opacity: 0;
-}
-
-.animate-fade-in {
-  animation: fadeIn 0.4s ease-out forwards;
-}
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-}
+.slide-right-enter-active, .slide-right-leave-active { transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.slide-right-enter-from, .slide-right-leave-to { transform: translateX(100%); opacity: 0.5; }
+.fade-enter-active, .fade-leave-active { transition: opacity 0.5s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+.animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.custom-scrollbar::-webkit-scrollbar { width: 4px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 10px; }
 </style>

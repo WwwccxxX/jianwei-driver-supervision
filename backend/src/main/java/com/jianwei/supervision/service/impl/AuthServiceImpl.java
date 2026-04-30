@@ -10,6 +10,7 @@ import com.jianwei.supervision.mapper.AdminRegisterApplyMapper;
 import com.jianwei.supervision.mapper.SysUserMapper;
 import com.jianwei.supervision.service.AuthService;
 import com.jianwei.supervision.service.MailNotifyService;
+import com.jianwei.supervision.config.JwtTokenProvider;
 import com.jianwei.supervision.vo.auth.AdminApplyListItemVO;
 import com.jianwei.supervision.vo.auth.AdminApplyResponse;
 import com.jianwei.supervision.vo.auth.CurrentUserResponse;
@@ -23,7 +24,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 
 @Service
 public class AuthServiceImpl implements AuthService {
@@ -33,15 +33,18 @@ public class AuthServiceImpl implements AuthService {
     private final AdminRegisterApplyMapper adminRegisterApplyMapper;
     private final PasswordEncoder passwordEncoder;
     private final MailNotifyService mailNotifyService;
+    private final JwtTokenProvider jwtTokenProvider;
 
     public AuthServiceImpl(SysUserMapper sysUserMapper,
                            AdminRegisterApplyMapper adminRegisterApplyMapper,
                            PasswordEncoder passwordEncoder,
-                           MailNotifyService mailNotifyService) {
+                           MailNotifyService mailNotifyService,
+                           JwtTokenProvider jwtTokenProvider) {
         this.sysUserMapper = sysUserMapper;
         this.adminRegisterApplyMapper = adminRegisterApplyMapper;
         this.passwordEncoder = passwordEncoder;
         this.mailNotifyService = mailNotifyService;
+        this.jwtTokenProvider = jwtTokenProvider;
     }
 
     @Override
@@ -71,7 +74,7 @@ public class AuthServiceImpl implements AuthService {
         userInfo.setAvatarUrl(user.getAvatarUrl());
 
         LoginResponse response = new LoginResponse();
-        response.setToken("Bearer " + UUID.randomUUID());
+        response.setToken(jwtTokenProvider.createToken(user.getId(), user.getUsername(), user.getRole()));
         response.setUserInfo(userInfo);
         return response;
     }

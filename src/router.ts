@@ -2,11 +2,6 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import Landing from './views/Landing.vue';
 import Login from './views/Login.vue';
 import Admin from './views/Admin.vue';
-import { 
-  History, UserCog, ShieldAlert, Megaphone, 
-  FileBarChart, Newspaper, Settings, LayoutDashboard,
-  ShieldCheck, Users, Radio
-} from 'lucide-vue-next';
 
 const routes: RouteRecordRaw[] = [
   { path: '/', component: Landing },
@@ -14,6 +9,7 @@ const routes: RouteRecordRaw[] = [
   { 
     path: '/admin', 
     component: Admin,
+    meta: { requiresAuth: true, roles: [1, 2] },
     redirect: '/admin/monitor',
     children: [
       { path: 'monitor', component: () => import('./views/admin/MonitorOverview.vue') },
@@ -29,6 +25,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/driver',
     component: () => import('./views/Driver.vue'),
+    meta: { requiresAuth: true, roles: [3] },
     redirect: '/driver/home',
     children: [
       { path: 'home', component: () => import('./views/driver/Home.vue') },
@@ -43,6 +40,7 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/super-admin',
     component: () => import('./views/SuperAdmin.vue'),
+    meta: { requiresAuth: true, roles: [1] },
     redirect: '/super-admin/home',
     children: [
       { path: 'home', component: () => import('./views/super-admin/Home.vue') },
@@ -56,15 +54,31 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior(to, from, savedPosition) {
-    if (to.hash) {
-      return {
-        el: to.hash,
-        behavior: 'smooth',
-      };
-    }
+  scrollBehavior(to) {
+    if (to.hash) return { el: to.hash, behavior: 'smooth' };
     return { top: 0 };
   },
+});
+
+router.beforeEach((to) => {
+  const token = localStorage.getItem('jw_token');
+  const rawUser = localStorage.getItem('jw_user');
+  const user = rawUser ? JSON.parse(rawUser) : null;
+  if (to.meta.requiresAuth) {
+    if (!token || !user) return '/login';
+    const roles = to.meta.roles as number[] | undefined;
+    if (roles && !roles.includes(user.role)) {
+      if (user.role === 3) return '/driver';
+      if (user.role === 1) return '/super-admin';
+      return '/admin';
+    }
+  }
+  if (to.path === '/login' && token && user) {
+    if (user.role === 3) return '/driver';
+    if (user.role === 1) return '/super-admin';
+    return '/admin';
+  }
+  return true;
 });
 
 export default router;

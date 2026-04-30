@@ -1,6 +1,7 @@
 package com.jianwei.supervision.controller;
 
 import com.jianwei.supervision.common.ApiResponse;
+import com.jianwei.supervision.common.UserContextHolder;
 import com.jianwei.supervision.dto.announcement.AnnouncementSaveRequest;
 import com.jianwei.supervision.service.AnnouncementService;
 import com.jianwei.supervision.vo.announcement.AnnouncementItemVO;
@@ -22,34 +23,31 @@ public class AnnouncementController {
     public ApiResponse<AnnouncementListVO> list(@RequestParam(required = false) String keyword,
                                                 @RequestParam(required = false) String type,
                                                 @RequestParam(required = false) Boolean onlyUnread,
-                                                @RequestParam(defaultValue = "1") Long userId,
                                                 @RequestParam(defaultValue = "1") Long page,
                                                 @RequestParam(defaultValue = "20") Long pageSize) {
-        return ApiResponse.success(announcementService.list(keyword, type, onlyUnread, userId, page, pageSize));
+        return ApiResponse.success(announcementService.list(keyword, type, onlyUnread, UserContextHolder.getUserId(), page, pageSize));
     }
 
     @GetMapping("/notifications/{id}")
-    public ApiResponse<AnnouncementItemVO> detail(@PathVariable Long id,
-                                                  @RequestParam(defaultValue = "1") Long userId) {
-        return ApiResponse.success(announcementService.detail(id, userId));
+    public ApiResponse<AnnouncementItemVO> detail(@PathVariable Long id) {
+        return ApiResponse.success(announcementService.detail(id, UserContextHolder.getUserId()));
     }
 
     @PostMapping("/notifications/{id}/read")
-    public ApiResponse<Object> markRead(@PathVariable Long id,
-                                        @RequestParam(defaultValue = "1") Long userId) {
-        announcementService.markRead(id, userId);
+    public ApiResponse<Object> markRead(@PathVariable Long id) {
+        announcementService.markRead(id, UserContextHolder.getUserId());
         return ApiResponse.success();
     }
 
     @PostMapping("/notifications/read-all")
-    public ApiResponse<Object> markAllRead(@RequestParam(defaultValue = "1") Long userId) {
-        announcementService.markAllRead(userId);
+    public ApiResponse<Object> markAllRead() {
+        announcementService.markAllRead(UserContextHolder.getUserId());
         return ApiResponse.success();
     }
 
     @GetMapping("/notifications/unread-count")
-    public ApiResponse<Object> unreadCount(@RequestParam(defaultValue = "1") Long userId) {
-        return ApiResponse.success(java.util.Map.of("unreadCount", announcementService.unreadCount(userId)));
+    public ApiResponse<Object> unreadCount() {
+        return ApiResponse.success(java.util.Map.of("unreadCount", announcementService.unreadCount(UserContextHolder.getUserId())));
     }
 
     @PostMapping("/admin/notifications")

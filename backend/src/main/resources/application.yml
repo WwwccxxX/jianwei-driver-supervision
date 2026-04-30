@@ -38,6 +38,9 @@ app:
   mail:
     from: 1530893347@qq.com
     notify-to: wwwctxt_37@163.com
+  jwt:
+    secret: <SECRET>
+    expire-hours: 72
 
 mybatis-plus:
   configuration:
