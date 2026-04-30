@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.LocalDateTime;
+
 @Data
 @TableName("driver_vehicle_bind")
 public class DriverVehicleBind {
@@ -12,6 +14,8 @@ public class DriverVehicleBind {
     private Long id;
     private Long driverId;
     private Long vehicleId;
+    private LocalDateTime bindStartTime;
+    private LocalDateTime bindEndTime;
     private Integer isCurrent;
     private Integer deleted;
 }

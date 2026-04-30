@@ -135,6 +135,7 @@ public class DataSeeder implements CommandLineRunner {
         DriverVehicleBind bind = new DriverVehicleBind();
         bind.setDriverId(driver.getId());
         bind.setVehicleId(vehicle.getId());
+        bind.setBindStartTime(LocalDateTime.now().minusMonths(1));
         bind.setIsCurrent(1);
         bind.setDeleted(0);
         bindMapper.insert(bind);
