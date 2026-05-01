@@ -20,7 +20,7 @@ public interface AuthService {
 
     void logout(Long userId);
 
-    List<AdminApplyListItemVO> listApplies(Integer status);
+    List<AdminApplyListItemVO> listApplies(Integer status, Long operatorId);
 
-    void reviewApply(Long id, ReviewAdminApplyRequest request);
+    void reviewApply(Long id, ReviewAdminApplyRequest request, Long operatorId);
 }

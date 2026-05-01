@@ -1,19 +1,29 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { Motion } from '@motionone/vue';
-import { 
-  Eye, Shield, Zap, Globe, Cpu, BarChart3, 
-  Activity, Smile, AlertTriangle, Phone, 
+import {
+  Eye, Shield, Zap, Globe, Cpu, BarChart3,
+  Activity, Smile, AlertTriangle, Phone,
   FileText, Users, Clock, CheckCircle2,
   ArrowRight
 } from 'lucide-vue-next';
+import { submitAdminApply } from '../api/auth';
 
 const router = useRouter();
-const isHovered = ref(false);
 const isScrolled = ref(false);
 const isNavVisible = ref(true);
 const activeTag = ref('正常驾驶');
+const applyForm = ref({
+  contactName: '',
+  companyName: '',
+  email: '',
+  purpose: '',
+});
+const applySubmitting = ref(false);
+const applyError = ref('');
+const applySuccess = ref('');
+const suggestedUsername = ref('');
 
 const navLinks = [
   { name: '首页', href: '#top' },
@@ -24,11 +34,11 @@ const navLinks = [
 ];
 
 let lastScrollY = 0;
+let tagInterval: number | undefined;
 const handleScroll = () => {
   const currentScrollY = window.scrollY;
   isScrolled.value = currentScrollY > 100;
-  
-  // Simple scroll visibility logic
+
   if (currentScrollY > lastScrollY && currentScrollY > 200) {
     isNavVisible.value = false;
   } else {
@@ -39,18 +49,20 @@ const handleScroll = () => {
 
 onMounted(() => {
   window.addEventListener('scroll', handleScroll, { passive: true });
-  
+
   const tags = ['正常驾驶', '疲劳预警', '分心提醒', '情绪波动'];
   let i = 0;
-  const interval = setInterval(() => {
+  tagInterval = window.setInterval(() => {
     activeTag.value = tags[i % tags.length];
     i++;
   }, 3000);
-  
-  onUnmounted(() => {
-    window.removeEventListener('scroll', handleScroll);
-    clearInterval(interval);
-  });
+});
+
+onUnmounted(() => {
+  window.removeEventListener('scroll', handleScroll);
+  if (tagInterval) {
+    window.clearInterval(tagInterval);
+  }
 });
 
 const scrollToSection = (href: string) => {
@@ -65,6 +77,32 @@ const scrollToSection = (href: string) => {
 
 const goToLogin = () => {
   router.push('/login');
+};
+
+const handleApplySubmit = async () => {
+  applyError.value = '';
+  applySuccess.value = '';
+  suggestedUsername.value = '';
+  if (!applyForm.value.contactName || !applyForm.value.email || !applyForm.value.purpose) {
+    applyError.value = '请填写姓名、邮箱和需求说明';
+    return;
+  }
+  applySubmitting.value = true;
+  try {
+    const result = await submitAdminApply({
+      contactName: applyForm.value.contactName.trim(),
+      companyName: applyForm.value.companyName.trim(),
+      email: applyForm.value.email.trim(),
+      purpose: applyForm.value.purpose.trim(),
+    });
+    applySuccess.value = result.message;
+    suggestedUsername.value = result.suggestedUsername;
+    applyForm.value = { contactName: '', companyName: '', email: '', purpose: '' };
+  } catch (error: any) {
+    applyError.value = error?.response?.data?.message || '申请提交失败，请稍后重试';
+  } finally {
+    applySubmitting.value = false;
+  }
 };
 
 const stats = [
@@ -407,11 +445,12 @@ const features = [
             >
               <div class="absolute top-0 right-0 w-64 h-64 bg-white/[0.02] rounded-full blur-3xl -mr-32 -mt-32"></div>
 
-              <form class="space-y-8 relative z-10" @submit.prevent>
+              <form class="space-y-8 relative z-10" @submit.prevent="handleApplySubmit">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div class="space-y-2">
                     <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">您的姓名</label>
                     <input
+                      v-model="applyForm.contactName"
                       type="text"
                       placeholder="输入姓名"
                       class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"
@@ -420,6 +459,7 @@ const features = [
                   <div class="space-y-2">
                     <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">企业名称</label>
                     <input
+                      v-model="applyForm.companyName"
                       type="text"
                       placeholder="输入企业名称"
                       class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"
@@ -430,6 +470,7 @@ const features = [
                 <div class="space-y-2">
                   <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">联系方式</label>
                   <input
+                    v-model="applyForm.email"
                     type="email"
                     placeholder="邮箱"
                     class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"
@@ -439,15 +480,24 @@ const features = [
                 <div class="space-y-2">
                   <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">需求简述</label>
                   <textarea
+                    v-model="applyForm.purpose"
                     rows="3"
                     placeholder="请简要描述您的安全管理需求..."
                     class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20 resize-none"
                   />
                 </div>
 
+                <div v-if="applyError" class="rounded-2xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300">
+                  {{ applyError }}
+                </div>
+                <div v-if="applySuccess" class="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-200">
+                  <div>{{ applySuccess }}</div>
+                  <div v-if="suggestedUsername" class="mt-1 opacity-80">建议登录账号：{{ suggestedUsername }}</div>
+                </div>
+
                 <div class="pt-2">
-                  <button class="w-full liquid-glass cta-button-glow animate-pulse-glow rounded-full py-5 text-sm font-bold text-foreground hover:scale-[1.02] transition-all interactive font-chinese flex items-center justify-center gap-3 group">
-                    提交申请 <ArrowRight :size="18" class="group-hover:translate-x-1 transition-transform" />
+                  <button :disabled="applySubmitting" class="w-full liquid-glass cta-button-glow animate-pulse-glow rounded-full py-5 text-sm font-bold text-foreground hover:scale-[1.02] transition-all interactive font-chinese flex items-center justify-center gap-3 group disabled:opacity-60 disabled:cursor-not-allowed">
+                    {{ applySubmitting ? '提交中...' : '提交申请' }} <ArrowRight :size="18" class="group-hover:translate-x-1 transition-transform" />
                   </button>
                 </div>
               </form>

@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
-import { 
-  UserCheck, ShieldAlert, Mail, 
-  Trash2, Ban, Check, X, Search, Filter,
+import { computed, onMounted, ref, watch } from 'vue';
+import {
+  UserCheck, Mail,
+  Trash2, Ban, Check, X, Search,
   Phone, MessageSquare, ArrowUpRight,
   User, UserPlus, Fingerprint, Activity,
-  Globe, Calendar, MapPin, Award,
-  ChevronLeft, ChevronRight, Edit3, Settings, LogOut,
-  Bell, Key, ShieldCheck, Building2
+  MapPin, Award,
+  ChevronLeft, ChevronRight, Edit3,
+  Bell, Key, ShieldCheck, Building2,
 } from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
+import { getAdminApplies, reviewAdminApply } from '../../api/auth';
+import type { AdminApplyListItem } from '../../api/types';
 
 const props = defineProps<{
   activeSubTab: string;
@@ -17,7 +19,6 @@ const props = defineProps<{
 
 const { themeClasses, currentTheme } = useTheme();
 
-// --- DATA ---
 const auditList = ref([
   { id: 'SYS-101', name: '张劲松', email: 'zhang@sf.com', phone: '13800138000', type: 'admin', status: 'active', region: '华东', company: '顺丰速运', points: 1250, lastActive: '12分钟前', joinDate: '2024-05-12' },
   { id: 'SYS-102', name: '王大利', email: 'wang@jitu.com', phone: '13911223344', type: 'driver', status: 'disabled', region: '全国', company: '极兔速递', points: 8560, lastActive: '1天前', joinDate: '2024-08-20' },
@@ -44,13 +45,26 @@ const auditList = ref([
   }))
 ]);
 
-// --- Filters logic ---
+const selectedMember = ref<any>(null);
+const requests = ref<AdminApplyListItem[]>([]);
+const loadingRequests = ref(false);
+const requestError = ref('');
+const requestSuccess = ref('');
+const currentPage = ref(1);
+const pageSize = ref(10);
+const searchText = ref('');
+const companyFilter = ref('all');
+const roleFilter = ref('all');
+const statusFilter = ref('all');
+const selectedRequests = ref<number[]>([]);
+const requestActionLoading = ref<Record<number, boolean>>({});
+
 const filteredAuditList = computed(() => {
   return auditList.value.filter(item => {
     const matchesSearch = item.name.includes(searchText.value) || item.phone.includes(searchText.value);
     const matchesCompany = companyFilter.value === 'all' || item.company.includes(
-      companyFilter.value === 'sf' ? '顺丰' : 
-      companyFilter.value === 'jt' ? '极兔' : 
+      companyFilter.value === 'sf' ? '顺丰' :
+      companyFilter.value === 'jt' ? '极兔' :
       companyFilter.value === 'pa' ? '平安' : ''
     );
     const matchesRole = roleFilter.value === 'all' || item.type === roleFilter.value;
@@ -59,62 +73,39 @@ const filteredAuditList = computed(() => {
   });
 });
 
-const onlineCount = computed(() => {
-  return filteredAuditList.value.filter(i => i.lastActive === '刚刚').length;
-});
-
+const onlineCount = computed(() => filteredAuditList.value.filter(i => i.lastActive === '刚刚').length);
 const paginatedAuditList = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value;
   return filteredAuditList.value.slice(start, start + pageSize.value);
 });
-
 const totalPages = computed(() => Math.ceil(filteredAuditList.value.length / pageSize.value) || 1);
-
-
-const requests = ref([
-  { 
-    id: 'REQ-501', 
-    name: '陈大庆', 
-    company: '中外通快递有限公司', 
-    email: 'hr@zwt.com', 
-    phone: '15822334455',
-    timestamp: '2小时前', 
-    details: '申请开通华南地区三级管理矩阵权限，用于新车队入驻。' 
-  },
-  { 
-    id: 'REQ-502', 
-    name: '周美美', 
-    company: '美团跑腿业务部', 
-    email: 'ops@meituan.com', 
-    phone: '13399887766',
-    timestamp: '5小时前', 
-    details: '日常业务扩展，需要增加20个管理员席位。' 
-  },
-]);
-
-// --- STATE ---
-const selectedMember = ref<any>(null);
-const isEditing = ref(false);
-
 const totalRequests = computed(() => requests.value.length);
-const currentPage = ref(1);
-const pageSize = ref(10);
 
-// --- Filters for Info Tab ---
-const searchText = ref('');
-const companyFilter = ref('all');
-const roleFilter = ref('all');
-const statusFilter = ref('all');
+const formatCompany = (item: AdminApplyListItem) => item.purpose.match(/企业：([^；]+)/)?.[1] || '未填写企业';
+const formatContactName = (item: AdminApplyListItem) => item.purpose.match(/联系人：([^；]+)/)?.[1] || item.username || item.email;
+const formatRequestDetail = (item: AdminApplyListItem) => item.purpose.match(/需求：(.*)$/)?.[1] || item.purpose;
 
-// --- Batch Selection for Requests ---
-const selectedRequests = ref<string[]>([]);
-const toggleRequestSelection = (id: string) => {
+const loadRequests = async () => {
+  loadingRequests.value = true;
+  requestError.value = '';
+  try {
+    requests.value = await getAdminApplies(0);
+    selectedRequests.value = selectedRequests.value.filter(id => requests.value.some(item => item.id === id));
+  } catch (error: any) {
+    requestError.value = error?.response?.data?.message || '申请列表加载失败';
+  } finally {
+    loadingRequests.value = false;
+  }
+};
+
+const toggleRequestSelection = (id: number) => {
   if (selectedRequests.value.includes(id)) {
     selectedRequests.value = selectedRequests.value.filter(item => item !== id);
   } else {
     selectedRequests.value.push(id);
   }
 };
+
 const toggleSelectAllRequests = () => {
   if (selectedRequests.value.length === requests.value.length) {
     selectedRequests.value = [];
@@ -123,30 +114,59 @@ const toggleSelectAllRequests = () => {
   }
 };
 
-const handleBatchApproval = (approved: boolean) => {
+const applyReview = async (reqId: number, approved: boolean) => {
+  requestSuccess.value = '';
+  requestError.value = '';
+  requestActionLoading.value = { ...requestActionLoading.value, [reqId]: true };
+  try {
+    await reviewAdminApply(reqId, {
+      status: approved ? 1 : 2,
+      reason: approved ? '超级管理员审核通过' : '超级管理员审核拒绝',
+    });
+    requestSuccess.value = approved ? '已通过申请并创建管理员账号' : '已拒绝该申请';
+    await loadRequests();
+  } catch (error: any) {
+    requestError.value = error?.response?.data?.message || '审核操作失败';
+  } finally {
+    requestActionLoading.value = { ...requestActionLoading.value, [reqId]: false };
+    selectedRequests.value = selectedRequests.value.filter(id => id !== reqId);
+  }
+};
+
+const handleBatchApproval = async (approved: boolean) => {
   if (selectedRequests.value.length === 0) return;
-  alert(`已批量${approved ? '通过' : '拒绝'} ${selectedRequests.value.length} 项申请`);
-  requests.value = requests.value.filter(r => !selectedRequests.value.includes(r.id));
-  selectedRequests.value = [];
+  for (const reqId of [...selectedRequests.value]) {
+    await applyReview(reqId, approved);
+  }
 };
 
 const toggleStatus = (item: any) => {
   item.status = item.status === 'active' ? 'disabled' : 'active';
 };
 
-const handleRequest = (reqId: string, approved: boolean) => {
-  requests.value = requests.value.filter(r => r.id !== reqId);
-  selectedRequests.value = selectedRequests.value.filter(id => id !== reqId);
+const handleRequest = async (reqId: number, approved: boolean) => {
+  await applyReview(reqId, approved);
 };
 
 const openProfile = (member: any) => {
   selectedMember.value = { ...member };
-  isEditing.value = false;
 };
 
 const closeProfile = () => {
   selectedMember.value = null;
 };
+
+watch(() => props.activeSubTab, (tab) => {
+  if (tab === 'requests') {
+    loadRequests();
+  }
+}, { immediate: true });
+
+onMounted(() => {
+  if (props.activeSubTab === 'requests') {
+    loadRequests();
+  }
+});
 </script>
 
 <template>
@@ -327,7 +347,6 @@ const closeProfile = () => {
 
         <!-- Requests View -->
         <div v-if="activeSubTab === 'requests'" class="space-y-10 animate-fade-rise">
-           <!-- Stat Summary -->
            <div :class="['p-8 rounded-[3rem] border border-indigo-500/20 bg-indigo-500/5 flex items-center justify-between', themeClasses.surface]">
               <div class="flex items-center gap-6">
                  <div class="w-16 h-16 rounded-[2rem] bg-indigo-600 text-white flex items-center justify-center shadow-2xl shadow-indigo-600/30 cursor-pointer" @click="toggleSelectAllRequests">
@@ -340,42 +359,45 @@ const closeProfile = () => {
                  </div>
               </div>
               <div class="flex gap-4">
-                <button @click="handleBatchApproval(false)" :disabled="selectedRequests.length === 0" :class="['px-8 py-4 rounded-2xl bg-rose-600 text-white text-sm font-black shadow-xl shadow-rose-600/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-20 disabled:cursor-not-allowed']">一键拒绝</button>
-                <button @click="handleBatchApproval(true)" :disabled="selectedRequests.length === 0" :class="['px-8 py-4 rounded-2xl bg-indigo-600 text-white text-sm font-black shadow-xl shadow-indigo-600/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-20 disabled:cursor-not-allowed']">一键通过</button>
+                <button @click="handleBatchApproval(false)" :disabled="selectedRequests.length === 0 || loadingRequests" :class="['px-8 py-4 rounded-2xl bg-rose-600 text-white text-sm font-black shadow-xl shadow-rose-600/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-20 disabled:cursor-not-allowed']">一键拒绝</button>
+                <button @click="handleBatchApproval(true)" :disabled="selectedRequests.length === 0 || loadingRequests" :class="['px-8 py-4 rounded-2xl bg-indigo-600 text-white text-sm font-black shadow-xl shadow-indigo-600/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-20 disabled:cursor-not-allowed']">一键通过</button>
               </div>
            </div>
 
-           <div v-if="requests.length === 0" class="py-32 text-center space-y-6 opacity-30">
+           <div v-if="requestError" class="rounded-[2rem] border border-red-400/20 bg-red-400/10 px-6 py-4 text-sm text-red-300">{{ requestError }}</div>
+           <div v-if="requestSuccess" class="rounded-[2rem] border border-emerald-400/20 bg-emerald-400/10 px-6 py-4 text-sm text-emerald-200">{{ requestSuccess }}</div>
+           <div v-if="loadingRequests" class="py-24 text-center opacity-40 font-bold">正在加载申请列表...</div>
+
+           <div v-else-if="requests.length === 0" class="py-32 text-center space-y-6 opacity-30">
               <UserCheck :size="64" class="mx-auto" />
               <p class="text-2xl font-black italic tracking-tighter">全域申请已处理完毕</p>
            </div>
 
-           <div v-for="req in requests" :key="req.id" :class="['p-10 rounded-[3.5rem] border flex flex-col gap-8 group transition-all hover:border-indigo-500/30 position-relative', themeClasses.surface, themeClasses.border, selectedRequests.includes(req.id) ? 'border-indigo-500/50 bg-indigo-500/5' : '']">
+           <div v-for="req in requests" v-else :key="req.id" :class="['p-10 rounded-[3.5rem] border flex flex-col gap-8 group transition-all hover:border-indigo-500/30 position-relative', themeClasses.surface, themeClasses.border, selectedRequests.includes(req.id) ? 'border-indigo-500/50 bg-indigo-500/5' : '']">
              <div class="flex items-start justify-between">
                 <div class="flex items-center gap-6">
-                   <!-- Checkbox -->
                    <div @click="toggleRequestSelection(req.id)" :class="['w-8 h-8 rounded-xl border-2 flex items-center justify-center transition-all cursor-pointer', selectedRequests.includes(req.id) ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-black/10 hover:border-indigo-500/50']">
                       <Check v-if="selectedRequests.includes(req.id)" :size="16" />
                    </div>
-                   
+
                    <div class="space-y-2">
                      <div class="flex items-center gap-4">
-                        <h4 class="text-2xl font-black tracking-tight italic">{{ req.name }}</h4>
+                        <h4 class="text-2xl font-black tracking-tight italic">{{ formatContactName(req) }}</h4>
                         <span class="px-3 py-1 rounded-lg bg-indigo-500/10 text-[10px] font-black text-indigo-600 uppercase tracking-widest">资质待审</span>
                      </div>
                      <div class="flex flex-wrap items-center gap-6 text-[11px] font-bold opacity-40 uppercase tracking-widest">
-                        <span class="flex items-center gap-2"><Building2 :size="14" /> {{ req.company }}</span>
+                        <span class="flex items-center gap-2"><Building2 :size="14" /> {{ formatCompany(req) }}</span>
                         <span class="flex items-center gap-2"><Mail :size="14" /> {{ req.email }}</span>
-                        <span class="flex items-center gap-2"><Phone :size="14" /> {{ req.phone }}</span>
-                        <span class="ml-auto opacity-30 italic">{{ req.timestamp }}</span>
+                        <span class="flex items-center gap-2"><User :size="14" /> {{ req.username }}</span>
+                        <span class="ml-auto opacity-30 italic">{{ req.createTime || '刚刚提交' }}</span>
                      </div>
                    </div>
                 </div>
                 <div class="flex gap-4">
-                   <button @click="handleRequest(req.id, false)" class="p-5 rounded-2xl bg-rose-500/10 text-rose-500 hover:bg-rose-500 transition-all hover:text-white shadow-xl shadow-rose-500/5 group-hover:scale-105 duration-300">
+                   <button @click="handleRequest(req.id, false)" :disabled="requestActionLoading[req.id]" class="p-5 rounded-2xl bg-rose-500/10 text-rose-500 hover:bg-rose-500 transition-all hover:text-white shadow-xl shadow-rose-500/5 group-hover:scale-105 duration-300 disabled:opacity-50">
                       <X :size="24" />
                    </button>
-                   <button @click="handleRequest(req.id, true)" class="p-5 rounded-2xl bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 transition-all hover:text-white shadow-xl shadow-emerald-500/5 group-hover:scale-105 duration-300">
+                   <button @click="handleRequest(req.id, true)" :disabled="requestActionLoading[req.id]" class="p-5 rounded-2xl bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 transition-all hover:text-white shadow-xl shadow-emerald-500/5 group-hover:scale-105 duration-300 disabled:opacity-50">
                       <Check :size="24" />
                    </button>
                 </div>
@@ -385,7 +407,7 @@ const closeProfile = () => {
                 <MessageSquare :size="20" class="opacity-20 shrink-0 mt-1" />
                 <div class="space-y-1">
                    <p class="text-[10px] font-black uppercase tracking-[0.2em] opacity-30">申请陈述详情</p>
-                   <p class="text-sm font-bold opacity-70 leading-relaxed">{{ req.details }}</p>
+                   <p class="text-sm font-bold opacity-70 leading-relaxed">{{ formatRequestDetail(req) }}</p>
                 </div>
              </div>
            </div>

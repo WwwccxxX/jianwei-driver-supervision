@@ -1,9 +1,33 @@
 import api from './http';
-import type { ApiResponse, LoginResponseData, LoginUserInfo } from './types';
+import type {
+  AdminApplyListItem,
+  AdminApplyResponseData,
+  AdminApplySubmitPayload,
+  ApiResponse,
+  LoginResponseData,
+  LoginUserInfo,
+  ReviewAdminApplyPayload,
+} from './types';
 
 export async function login(payload: { email: string; password: string }) {
   const { data } = await api.post<ApiResponse<LoginResponseData>>('/api/auth/login', payload);
   return data.data;
+}
+
+export async function submitAdminApply(payload: AdminApplySubmitPayload) {
+  const { data } = await api.post<ApiResponse<AdminApplyResponseData>>('/api/auth/apply', payload);
+  return data.data;
+}
+
+export async function getAdminApplies(status?: number) {
+  const { data } = await api.get<ApiResponse<AdminApplyListItem[]>>('/api/auth/applies', {
+    params: status === undefined ? undefined : { status },
+  });
+  return data.data;
+}
+
+export async function reviewAdminApply(id: number, payload: ReviewAdminApplyPayload) {
+  await api.post<ApiResponse<null>>(`/api/auth/applies/${id}/review`, payload);
 }
 
 export async function getCurrentUser() {

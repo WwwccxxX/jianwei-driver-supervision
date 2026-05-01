@@ -13,6 +13,38 @@ export interface LoginResponseData {
   userInfo: LoginUserInfo;
 }
 
+export interface AdminApplySubmitPayload {
+  contactName: string;
+  companyName?: string;
+  email: string;
+  username?: string;
+  password?: string;
+  purpose: string;
+  verifyCode?: string;
+}
+
+export interface AdminApplyResponseData {
+  applyId: number;
+  status: string;
+  message: string;
+  suggestedUsername: string;
+}
+
+export interface AdminApplyListItem {
+  id: number;
+  email: string;
+  username: string;
+  purpose: string;
+  applyStatus: number;
+  reviewReason?: string | null;
+  createTime?: string | null;
+}
+
+export interface ReviewAdminApplyPayload {
+  status: number;
+  reason?: string;
+}
+
 export interface ApiResponse<T> {
   code: number;
   message: string;

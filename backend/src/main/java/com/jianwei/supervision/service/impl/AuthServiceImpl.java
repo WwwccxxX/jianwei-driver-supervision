@@ -129,7 +129,8 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public List<AdminApplyListItemVO> listApplies(Integer status) {
+    public List<AdminApplyListItemVO> listApplies(Integer status, Long operatorId) {
+        ensureSuperAdmin(operatorId);
         return adminRegisterApplyMapper.selectList(new LambdaQueryWrapper<AdminRegisterApply>()
                         .eq(AdminRegisterApply::getDeleted, 0)
                         .eq(status != null, AdminRegisterApply::getApplyStatus, status)
@@ -141,13 +142,17 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void reviewApply(Long id, ReviewAdminApplyRequest request) {
+    public void reviewApply(Long id, ReviewAdminApplyRequest request, Long operatorId) {
+        SysUser reviewer = ensureSuperAdmin(operatorId);
         AdminRegisterApply apply = adminRegisterApplyMapper.selectById(id);
         if (apply == null || Integer.valueOf(1).equals(apply.getDeleted())) {
             throw new IllegalArgumentException("申请记录不存在");
         }
+        if (!Integer.valueOf(0).equals(apply.getApplyStatus())) {
+            throw new IllegalStateException("该申请已审核，请勿重复操作");
+        }
         apply.setApplyStatus(request.getStatus());
-        apply.setReviewBy(request.getReviewBy());
+        apply.setReviewBy(reviewer.getId());
         apply.setReviewReason(request.getReason());
         apply.setReviewTime(LocalDateTime.now());
         adminRegisterApplyMapper.updateById(apply);
@@ -169,6 +174,14 @@ public class AuthServiceImpl implements AuthService {
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
             throw new IllegalArgumentException("用户不存在");
+        }
+        return user;
+    }
+
+    private SysUser ensureSuperAdmin(Long userId) {
+        SysUser user = getUser(userId);
+        if (!Integer.valueOf(1).equals(user.getRole())) {
+            throw new IllegalStateException("仅超级管理员可执行该操作");
         }
         return user;
     }

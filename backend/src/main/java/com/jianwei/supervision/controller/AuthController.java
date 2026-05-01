@@ -47,12 +47,12 @@ public class AuthController {
 
     @GetMapping("/applies")
     public ApiResponse<List<AdminApplyListItemVO>> applies(@RequestParam(required = false) Integer status) {
-        return ApiResponse.success(authService.listApplies(status));
+        return ApiResponse.success(authService.listApplies(status, UserContextHolder.getUserId()));
     }
 
     @PostMapping("/applies/{id}/review")
     public ApiResponse<Object> review(@PathVariable Long id, @Valid @RequestBody ReviewAdminApplyRequest request) {
-        authService.reviewApply(id, request);
+        authService.reviewApply(id, request, UserContextHolder.getUserId());
         return ApiResponse.success();
     }
 
