@@ -42,15 +42,11 @@ interface Driver {
   phone: string;
   email: string;
   entryDate: string;
-  status: 'active' | 'suspended' | 'on-leave';
   isOnline: boolean;
   vehiclePlate: string;
-  score: number;
-  safetyRating: number;
   tags: string[];
   password: string;
   licenseType: string;
-  lastMedicalCheck: string;
   lastLogin: string;
   totalTrips: number;
   totalViolations: number;
@@ -213,15 +209,11 @@ const startAdding = () => {
     phone: '',
     email: '',
     entryDate: new Date().toISOString().split('T')[0],
-    status: 'active',
     isOnline: false,
     vehiclePlate: '',
-    score: 100,
-    safetyRating: 5.0,
     tags: ['待审核'],
     password: 'pwd' + Math.floor(Math.random() * 10000),
     licenseType: 'C1',
-    lastMedicalCheck: '-',
     lastLogin: '-',
     totalTrips: 0,
     totalViolations: 0,
@@ -262,12 +254,8 @@ const saveDriver = async () => {
     gender: editForm.value.gender === '女' ? 2 : 1,
     birthDate: '1990-01-01',
     address: editForm.value.address,
-    emergencyContact: '家属',
-    emergencyPhone: editForm.value.phone,
     hireDate: editForm.value.entryDate,
     photoUrl: editForm.value.avatar,
-    status: editForm.value.status === 'suspended' ? 0 : editForm.value.status === 'on-leave' ? 2 : 1,
-    lastMedicalCheck: editForm.value.lastMedicalCheck === '-' ? null : editForm.value.lastMedicalCheck,
     email: editForm.value.email,
     phone: editForm.value.phone,
     avatarUrl: editForm.value.avatar,

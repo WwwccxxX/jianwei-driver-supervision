@@ -13,7 +13,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
@@ -31,6 +30,8 @@ public class DriverProfileServiceImpl implements DriverProfileService {
     private final VehicleInfoMapper vehicleInfoMapper;
     private final MonitorStreamMapper monitorStreamMapper;
     private final ViolationRecordMapper violationRecordMapper;
+    private final ViolationDetailMapper violationDetailMapper;
+    private final DrivingSessionMapper drivingSessionMapper;
     private final DriverDocumentMapper driverDocumentMapper;
     private final DriverSafetyProfileMapper safetyProfileMapper;
     private final MonthlyReportMapper monthlyReportMapper;
@@ -39,11 +40,12 @@ public class DriverProfileServiceImpl implements DriverProfileService {
     public DriverProfileServiceImpl(DriverProfileMapper driverProfileMapper, SysUserMapper sysUserMapper,
                                     DriverVehicleBindMapper bindMapper, VehicleInfoMapper vehicleInfoMapper,
                                     MonitorStreamMapper monitorStreamMapper, ViolationRecordMapper violationRecordMapper,
+                                    ViolationDetailMapper violationDetailMapper, DrivingSessionMapper drivingSessionMapper,
                                     DriverDocumentMapper driverDocumentMapper, DriverSafetyProfileMapper safetyProfileMapper,
                                     MonthlyReportMapper monthlyReportMapper, PasswordEncoder passwordEncoder) {
         this.driverProfileMapper = driverProfileMapper; this.sysUserMapper = sysUserMapper; this.bindMapper = bindMapper;
         this.vehicleInfoMapper = vehicleInfoMapper; this.monitorStreamMapper = monitorStreamMapper;
-        this.violationRecordMapper = violationRecordMapper; this.driverDocumentMapper = driverDocumentMapper;
+        this.violationRecordMapper = violationRecordMapper; this.violationDetailMapper = violationDetailMapper; this.drivingSessionMapper = drivingSessionMapper; this.driverDocumentMapper = driverDocumentMapper;
         this.safetyProfileMapper = safetyProfileMapper; this.monthlyReportMapper = monthlyReportMapper;
         this.passwordEncoder = passwordEncoder;
     }
@@ -64,7 +66,7 @@ public class DriverProfileServiceImpl implements DriverProfileService {
         vo.setViolations(violationRecordMapper.selectList(new LambdaQueryWrapper<ViolationRecord>()
                 .eq(ViolationRecord::getDriverId, id).eq(ViolationRecord::getDeleted, 0)
                 .orderByDesc(ViolationRecord::getOccurTime).last("limit 20")).stream()
-                .map(v -> new DriverViolationVO("VIO_" + v.getId(), fmt(v.getOccurTime()), v.getViolationName(), risk(v.getDangerLevel()))).toList());
+                .map(this::toViolationVO).toList());
         vo.setDocs(documents(id));
         vo.setMonthlyReports(monthlyReports(id));
         return vo;
@@ -77,7 +79,7 @@ public class DriverProfileServiceImpl implements DriverProfileService {
         user.setUsername(req.getEmployeeId().toLowerCase()); user.setPassword(passwordEncoder.encode(req.getPassword() == null || req.getPassword().isBlank() ? "123456" : req.getPassword()));
         user.setRole(3); user.setRealName(req.getName()); user.setEmail(req.getEmail()); user.setPhone(req.getPhone()); user.setAvatarUrl(req.getAvatarUrl()); user.setStatus(1); user.setDeleted(0);
         sysUserMapper.insert(user);
-        DriverProfile d = new DriverProfile(); fill(d, req); d.setUserId(user.getId()); d.setScore(BigDecimal.valueOf(100)); d.setSafetyRating(BigDecimal.valueOf(5.0)); d.setTotalTrips(0); d.setTotalViolations(0); d.setDeleted(0);
+        DriverProfile d = new DriverProfile(); fill(d, req); d.setUserId(user.getId()); d.setDeleted(0);
         driverProfileMapper.insert(d); initDocs(d.getId()); initProfile(d.getId()); return d.getId();
     }
 
@@ -123,16 +125,25 @@ public class DriverProfileServiceImpl implements DriverProfileService {
         SysUser u = sysUserMapper.selectById(d.getUserId());
         DriverProfileVO vo = new DriverProfileVO();
         vo.setId(d.getId()); vo.setName(u == null ? "" : u.getRealName()); vo.setEmployeeId(d.getEmployeeId()); vo.setAvatar(u == null ? null : u.getAvatarUrl()); vo.setPhone(u == null ? null : u.getPhone()); vo.setEmail(u == null ? null : u.getEmail());
-        vo.setEntryDate(fmt(d.getHireDate())); vo.setStatus(status(d.getStatus())); vo.setIsOnline(monitorStreamMapper.selectCount(new LambdaQueryWrapper<MonitorStream>().eq(MonitorStream::getDriverId, d.getId()).eq(MonitorStream::getDeleted, 0).eq(MonitorStream::getIsOnline, 1)) > 0);
-        vo.setVehiclePlate(plate(d.getId())); vo.setScore(d.getScore() == null ? BigDecimal.valueOf(100) : d.getScore()); vo.setSafetyRating(d.getSafetyRating() == null ? BigDecimal.valueOf(5.0) : d.getSafetyRating());
-        vo.setTags(tags(d)); vo.setPassword("******"); vo.setLicenseType(d.getLicenseType()); vo.setLastMedicalCheck(fmt(d.getLastMedicalCheck())); vo.setLastLogin(u == null ? null : fmt(u.getLastLoginTime())); vo.setTotalTrips(d.getTotalTrips()); vo.setTotalViolations(d.getTotalViolations());
+        vo.setEntryDate(fmt(d.getHireDate())); vo.setIsOnline(monitorStreamMapper.selectCount(new LambdaQueryWrapper<MonitorStream>().eq(MonitorStream::getDriverId, d.getId()).eq(MonitorStream::getDeleted, 0).eq(MonitorStream::getIsOnline, 1)) > 0);
+        vo.setVehiclePlate(plate(d.getId())); vo.setTags(tags(d.getId())); vo.setPassword("******"); vo.setLicenseType(d.getLicenseType()); vo.setLastLogin(u == null ? null : fmt(u.getLastLoginTime())); vo.setTotalTrips(totalTrips(d.getId())); vo.setTotalViolations(totalViolations(d.getId()));
         vo.setGender(gender(d.getGender())); vo.setAge(d.getBirthDate() == null ? null : Period.between(d.getBirthDate(), LocalDate.now()).getYears()); vo.setAddress(d.getAddress()); vo.setSafetyProfileStatus(profileStatus(d.getId()));
         vo.setViolations(new ArrayList<>()); vo.setDocs(new ArrayList<>()); vo.setMonthlyReports(new ArrayList<>()); return vo;
     }
 
+    private DriverViolationVO toViolationVO(ViolationRecord record) {
+        ViolationDetail detail = violationDetailMapper.selectOne(new LambdaQueryWrapper<ViolationDetail>()
+                .eq(ViolationDetail::getViolationId, record.getId())
+                .eq(ViolationDetail::getDeleted, 0)
+                .last("limit 1"));
+        String name = detail != null && detail.getViolationName() != null ? detail.getViolationName() : record.getViolationType();
+        Integer level = detail == null ? null : detail.getDangerLevel();
+        return new DriverViolationVO("VIO_" + record.getId(), fmt(record.getOccurTime()), name, risk(level));
+    }
+
     private void fill(DriverProfile d, DriverSaveRequest r) {
         d.setCreatedBy(r.getCreatedBy()); d.setEmployeeId(r.getEmployeeId()); d.setIdCardNo(r.getIdCardNo()); d.setLicenseNo(r.getLicenseNo()); d.setLicenseType(r.getLicenseType()); d.setGender(r.getGender()); d.setBirthDate(parse(r.getBirthDate()));
-        d.setAddress(r.getAddress()); d.setEmergencyContact(r.getEmergencyContact()); d.setEmergencyPhone(r.getEmergencyPhone()); d.setHireDate(parse(r.getHireDate())); d.setPhotoUrl(r.getPhotoUrl()); d.setStatus(r.getStatus() == null ? 1 : r.getStatus()); d.setLastMedicalCheck(parse(r.getLastMedicalCheck()));
+        d.setAddress(r.getAddress()); d.setHireDate(parse(r.getHireDate())); d.setPhotoUrl(r.getPhotoUrl());
     }
 
     private void initDocs(Long id) {
@@ -141,12 +152,13 @@ public class DriverProfileServiceImpl implements DriverProfileService {
     }
 
     private void initProfile(Long id) { DriverSafetyProfile p = new DriverSafetyProfile(); p.setDriverId(id); p.setProfileStatus(0); p.setDeleted(0); safetyProfileMapper.insert(p); }
-    private boolean match(DriverProfileVO v, DriverQueryRequest r) { if (r.getStatus() != null && !r.getStatus().isBlank() && !r.getStatus().equals(v.getStatus())) return false; if (r.getKeyword() == null || r.getKeyword().isBlank()) return true; String k = r.getKeyword().toLowerCase(); return hit(v.getName(), k) || hit(v.getEmployeeId(), k) || hit(v.getVehiclePlate(), k) || hit(v.getPhone(), k); }
+    private boolean match(DriverProfileVO v, DriverQueryRequest r) { if (r.getKeyword() == null || r.getKeyword().isBlank()) return true; String k = r.getKeyword().toLowerCase(); return hit(v.getName(), k) || hit(v.getEmployeeId(), k) || hit(v.getVehiclePlate(), k) || hit(v.getPhone(), k); }
     private boolean hit(String s, String k) { return s != null && s.toLowerCase().contains(k); }
     private String plate(Long id) { DriverVehicleBind b = bindMapper.selectOne(new LambdaQueryWrapper<DriverVehicleBind>().eq(DriverVehicleBind::getDriverId, id).eq(DriverVehicleBind::getDeleted, 0).eq(DriverVehicleBind::getIsCurrent, 1).last("limit 1")); if (b == null) return ""; VehicleInfo v = vehicleInfoMapper.selectById(b.getVehicleId()); return v == null ? "" : v.getPlateNo(); }
-    private List<String> tags(DriverProfile d) { List<String> t = new ArrayList<>(); if (d.getTotalViolations() != null && d.getTotalViolations() == 0) t.add("文明驾驶员"); if (d.getScore() != null && d.getScore().compareTo(BigDecimal.valueOf(95)) >= 0) t.add("金牌驾驶员"); if (t.isEmpty()) t.add("在档驾驶员"); return t; }
+    private List<String> tags(Long driverId) { List<String> t = new ArrayList<>(); if (totalViolations(driverId) == 0) t.add("文明驾驶员"); if (monitorStreamMapper.selectCount(new LambdaQueryWrapper<MonitorStream>().eq(MonitorStream::getDriverId, driverId).eq(MonitorStream::getDeleted, 0).eq(MonitorStream::getIsOnline, 1)) > 0) t.add("在线监控"); if (t.isEmpty()) t.add("在档驾驶员"); return t; }
+    private int totalTrips(Long driverId) { return Math.toIntExact(drivingSessionMapper.selectCount(new LambdaQueryWrapper<DrivingSession>().eq(DrivingSession::getDriverId, driverId).eq(DrivingSession::getDeleted, 0))); }
+    private int totalViolations(Long driverId) { return Math.toIntExact(violationRecordMapper.selectCount(new LambdaQueryWrapper<ViolationRecord>().eq(ViolationRecord::getDriverId, driverId).eq(ViolationRecord::getDeleted, 0))); }
     private String profileStatus(Long id) { DriverSafetyProfile p = safetyProfileMapper.selectOne(new LambdaQueryWrapper<DriverSafetyProfile>().eq(DriverSafetyProfile::getDriverId, id).eq(DriverSafetyProfile::getDeleted, 0).last("limit 1")); return p != null && Integer.valueOf(1).equals(p.getProfileStatus()) ? "ready" : "processing"; }
-    private String status(Integer s) { if (Integer.valueOf(2).equals(s)) return "on-leave"; if (Integer.valueOf(0).equals(s)) return "suspended"; return "active"; }
     private String gender(Integer g) { if (Integer.valueOf(1).equals(g)) return "男"; if (Integer.valueOf(2).equals(g)) return "女"; return "未知"; }
     private String risk(Integer d) { if (d == null) return "低风险"; if (d >= 3) return "高风险"; return d == 2 ? "中风险" : "低风险"; }
     private String fmt(LocalDate d) { return d == null ? null : DF.format(d); }

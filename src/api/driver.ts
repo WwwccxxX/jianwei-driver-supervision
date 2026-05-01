@@ -22,15 +22,11 @@ export interface DriverProfile {
   phone: string;
   email: string;
   entryDate: string;
-  status: 'active' | 'suspended' | 'on-leave';
   isOnline: boolean;
   vehiclePlate: string;
-  score: number;
-  safetyRating: number;
   tags: string[];
   password: string;
   licenseType: string;
-  lastMedicalCheck: string;
   lastLogin: string;
   totalTrips: number;
   totalViolations: number;

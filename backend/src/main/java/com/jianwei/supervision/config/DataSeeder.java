@@ -26,6 +26,7 @@ public class DataSeeder implements CommandLineRunner {
     private final MonthlyReportMapper monthlyReportMapper;
     private final MonthlyReportContentMapper monthlyReportContentMapper;
     private final ViolationRecordMapper violationRecordMapper;
+    private final ViolationDetailMapper violationDetailMapper;
     private final PasswordEncoder passwordEncoder;
 
     public DataSeeder(SysUserMapper sysUserMapper, DriverProfileMapper driverProfileMapper,
@@ -33,7 +34,7 @@ public class DataSeeder implements CommandLineRunner {
                       MonitorStreamMapper monitorStreamMapper, AnnouncementMapper announcementMapper,
                       DriverDocumentMapper driverDocumentMapper, DriverSafetyProfileMapper safetyProfileMapper,
                       MonthlyReportMapper monthlyReportMapper, MonthlyReportContentMapper monthlyReportContentMapper, ViolationRecordMapper violationRecordMapper,
-                      PasswordEncoder passwordEncoder) {
+                      ViolationDetailMapper violationDetailMapper, PasswordEncoder passwordEncoder) {
         this.sysUserMapper = sysUserMapper;
         this.driverProfileMapper = driverProfileMapper;
         this.vehicleInfoMapper = vehicleInfoMapper;
@@ -45,6 +46,7 @@ public class DataSeeder implements CommandLineRunner {
         this.monthlyReportMapper = monthlyReportMapper;
         this.monthlyReportContentMapper = monthlyReportContentMapper;
         this.violationRecordMapper = violationRecordMapper;
+        this.violationDetailMapper = violationDetailMapper;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -80,13 +82,13 @@ public class DataSeeder implements CommandLineRunner {
 
     private void seedDrivers() {
         SysUser admin = sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, "wcxt").last("limit 1"));
-        seedDriver(admin.getId(), "driver01", "张建军", "zhang.jj@fleet.com", "13800128890", "EMP88021", "A1", "粤A·88888", 96, 4.8, true, 2, List.of("2026.04", "2026.03"));
-        seedDriver(admin.getId(), "driver02", "李伟强", "li.wq@fleet.com", "13922341234", "EMP88025", "A2", "粤B·77777", 82, 4.2, false, 5, List.of("2026.04", "2026.03"));
-        seedDriver(admin.getId(), "driver03", "孙梅", "sun.m@fleet.com", "13544552233", "EMP90011", "B2", "粤B·11223", 93, 4.7, true, 0, List.of());
+        seedDriver(admin.getId(), "driver01", "张建军", "zhang.jj@fleet.com", "13800128890", "EMP88021", "A1", "粤A·88888", true, 2, List.of("2026.04", "2026.03"));
+        seedDriver(admin.getId(), "driver02", "李伟强", "li.wq@fleet.com", "13922341234", "EMP88025", "A2", "粤B·77777", false, 5, List.of("2026.04", "2026.03"));
+        seedDriver(admin.getId(), "driver03", "孙梅", "sun.m@fleet.com", "13544552233", "EMP90011", "B2", "粤B·11223", true, 0, List.of());
     }
 
     private void seedDriver(Long adminId, String username, String realName, String email, String phone, String employeeId,
-                            String licenseType, String plateNo, int score, double rating, boolean online, int violations, List<String> reports) {
+                            String licenseType, String plateNo, boolean online, int violations, List<String> reports) {
         SysUser user = new SysUser();
         user.setUsername(username);
         user.setPassword(passwordEncoder.encode("123456"));
@@ -110,16 +112,8 @@ public class DataSeeder implements CommandLineRunner {
         driver.setGender(1);
         driver.setBirthDate(LocalDate.of(1990, 1, 1));
         driver.setAddress("广东省广州市天河区示例地址");
-        driver.setEmergencyContact("家属");
-        driver.setEmergencyPhone("13900000000");
         driver.setHireDate(LocalDate.of(2020, 5, 12));
         driver.setPhotoUrl(user.getAvatarUrl());
-        driver.setStatus(1);
-        driver.setScore(BigDecimal.valueOf(score));
-        driver.setSafetyRating(BigDecimal.valueOf(rating));
-        driver.setLastMedicalCheck(LocalDate.now().minusMonths(2));
-        driver.setTotalTrips(200 + score);
-        driver.setTotalViolations(violations);
         driver.setDeleted(0);
         driverProfileMapper.insert(driver);
 
@@ -153,8 +147,8 @@ public class DataSeeder implements CommandLineRunner {
         monitorStreamMapper.insert(stream);
 
         seedDocuments(driver.getId());
-        seedSafetyProfile(driver.getId(), online ? 1 : 0, score);
-        reports.forEach(month -> seedMonthlyReport(driver.getId(), month, score, violations));
+        seedSafetyProfile(driver.getId(), online ? 1 : 0);
+        reports.forEach(month -> seedMonthlyReport(driver.getId(), month, violations));
         if (violations > 0) {
             seedViolation(driver.getId(), "分心驾驶告警", 2);
         }
@@ -179,11 +173,10 @@ public class DataSeeder implements CommandLineRunner {
         }
     }
 
-    private void seedSafetyProfile(Long driverId, int status, int score) {
+    private void seedSafetyProfile(Long driverId, int status) {
         DriverSafetyProfile profile = new DriverSafetyProfile();
         profile.setDriverId(driverId);
         profile.setProfileStatus(status);
-        profile.setProfileScore(BigDecimal.valueOf(score));
         profile.setRiskTagsJson("[]");
         profile.setTrendJson("[]");
         profile.setSummary(status == 1 ? "当前驾驶习惯整体稳定" : "安全画像生成中");
@@ -192,13 +185,12 @@ public class DataSeeder implements CommandLineRunner {
         safetyProfileMapper.insert(profile);
     }
 
-    private void seedMonthlyReport(Long driverId, String month, int score, int violations) {
+    private void seedMonthlyReport(Long driverId, String month, int violations) {
         MonthlyReport report = new MonthlyReport();
         report.setDriverId(driverId);
         report.setReportMonth(month);
         report.setReportTitle(month + " 月度安全报告");
         report.setReportSummary("本月驾驶表现整体稳定");
-        report.setAvgSessionScore(BigDecimal.valueOf(score));
         report.setTotalViolations(violations);
         report.setGenerateStatus(1);
         report.setPushStatus(1);
@@ -217,11 +209,17 @@ public class DataSeeder implements CommandLineRunner {
     private void seedViolation(Long driverId, String name, int level) {
         ViolationRecord violation = new ViolationRecord();
         violation.setDriverId(driverId);
-        violation.setViolationName(name);
-        violation.setDangerLevel(level);
+        violation.setViolationType(name);
         violation.setOccurTime(LocalDateTime.now().minusDays(2));
         violation.setDeleted(0);
         violationRecordMapper.insert(violation);
+
+        ViolationDetail detail = new ViolationDetail();
+        detail.setViolationId(violation.getId());
+        detail.setViolationName(name);
+        detail.setDangerLevel(level);
+        detail.setDeleted(0);
+        violationDetailMapper.insert(detail);
     }
 
     private void seedAnnouncements() {

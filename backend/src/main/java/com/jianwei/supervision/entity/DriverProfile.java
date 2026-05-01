@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -24,16 +23,8 @@ public class DriverProfile {
     private Integer gender;
     private LocalDate birthDate;
     private String address;
-    private String emergencyContact;
-    private String emergencyPhone;
     private LocalDate hireDate;
     private String photoUrl;
-    private Integer status;
-    private BigDecimal score;
-    private BigDecimal safetyRating;
-    private LocalDate lastMedicalCheck;
-    private Integer totalTrips;
-    private Integer totalViolations;
     private Integer deleted;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;

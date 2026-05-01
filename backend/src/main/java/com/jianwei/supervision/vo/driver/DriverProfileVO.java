@@ -2,7 +2,6 @@ package com.jianwei.supervision.vo.driver;
 
 import lombok.Data;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 @Data
@@ -14,15 +13,11 @@ public class DriverProfileVO {
     private String phone;
     private String email;
     private String entryDate;
-    private String status;
     private Boolean isOnline;
     private String vehiclePlate;
-    private BigDecimal score;
-    private BigDecimal safetyRating;
     private List<String> tags;
     private String password;
     private String licenseType;
-    private String lastMedicalCheck;
     private String lastLogin;
     private Integer totalTrips;
     private Integer totalViolations;

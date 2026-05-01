@@ -20,12 +20,8 @@ public class DriverSaveRequest {
     private Integer gender;
     private String birthDate;
     private String address;
-    private String emergencyContact;
-    private String emergencyPhone;
     private String hireDate;
     private String photoUrl;
-    private Integer status;
-    private String lastMedicalCheck;
     private String email;
     private String phone;
     private String avatarUrl;

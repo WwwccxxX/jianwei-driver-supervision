@@ -13,8 +13,12 @@ public class ViolationRecord {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long driverId;
-    private String violationName;
-    private Integer dangerLevel;
+    private Long vehicleId;
+    private Long alertId;
+    private Long sessionId;
+    private String violationType;
     private LocalDateTime occurTime;
     private Integer deleted;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
 }
