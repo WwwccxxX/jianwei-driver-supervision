@@ -14,7 +14,7 @@ export async function sendAdminApplyVerifyCode(payload: { email: string }) {
   return data;
 }
 
-export async function login(payload: { email: string; password: string }) {
+export async function login(payload: { account: string; password: string }) {
   const { data } = await api.post<ApiResponse<LoginResponseData>>('/api/auth/login', payload);
   return data.data;
 }

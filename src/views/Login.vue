@@ -2,14 +2,14 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Motion, Presence } from '@motionone/vue';
-import { ArrowLeft, Mail, Lock, ArrowRight, Eye, EyeOff } from 'lucide-vue-next';
+import { ArrowLeft, User, Lock, ArrowRight, Eye, EyeOff } from 'lucide-vue-next';
 import LoginCharacters from '../components/LoginCharacters.vue';
 import { login } from '../api/auth';
 import { useAuth } from '../composables/useAuth';
 
 const router = useRouter();
 const { setAuth } = useAuth();
-const email = ref('admin@example.com');
+const account = ref('admin@example.com');
 const password = ref('111');
 const showPassword = ref(false);
 const isTyping = ref(false);
@@ -23,7 +23,7 @@ const goBack = () => {
 };
 
 const handleLogin = async () => {
-  if (!email.value || !password.value) {
+  if (!account.value || !password.value) {
     triggerError('请输入完整的登录信息');
     return;
   }
@@ -32,7 +32,7 @@ const handleLogin = async () => {
   isSubmitting.value = true;
   errorMessage.value = '';
   try {
-    const result = await login({ email: email.value, password: password.value });
+    const result = await login({ account: account.value, password: password.value });
     setAuth(result.token, result.userInfo);
     if (result.userInfo.role === 3) {
       router.push('/driver');
@@ -116,13 +116,13 @@ const goToApply = () => {
 
       <form class="space-y-8" @submit.prevent="handleLogin">
         <div class="space-y-2">
-          <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1" :class="{ 'text-red-400': isLoginError }">电子邮箱</label>
+          <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1" :class="{ 'text-red-400': isLoginError }">登录账号 / 邮箱</label>
           <div class="relative group">
-            <Mail :size="16" class="absolute left-5 top-1/2 -translate-y-1/2 opacity-20 group-focus-within:opacity-60 transition-opacity" />
+            <User :size="16" class="absolute left-5 top-1/2 -translate-y-1/2 opacity-20 group-focus-within:opacity-60 transition-opacity" />
             <input 
-              v-model="email"
-              type="email" 
-              placeholder="your@email.com"
+              v-model="account"
+              type="text" 
+              placeholder="请输入登录账号或邮箱"
               @focus="isTyping = true"
               @blur="isTyping = false"
               class="w-full bg-white/[0.03] border border-white/10 rounded-2xl pl-14 pr-6 py-4 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"

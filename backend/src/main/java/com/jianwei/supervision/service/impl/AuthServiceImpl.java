@@ -57,12 +57,13 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public LoginResponse login(LoginRequest request, String clientIp) {
+        String account = request.getAccount().trim();
         SysUser user = sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                .eq(SysUser::getEmail, request.getEmail())
+                .and(wrapper -> wrapper.eq(SysUser::getEmail, account).or().eq(SysUser::getUsername, account))
                 .eq(SysUser::getDeleted, 0)
                 .last("limit 1"));
         if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new IllegalArgumentException("邮箱或密码错误");
+            throw new IllegalArgumentException("账号/邮箱或密码错误");
         }
         if (!user.isEnabledUser()) {
             throw new IllegalStateException("当前账号已被禁用，请联系管理员");

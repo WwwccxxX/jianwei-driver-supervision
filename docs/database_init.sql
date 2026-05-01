@@ -45,7 +45,7 @@ CREATE TABLE `admin_register_apply` (
   `username` VARCHAR(64) NOT NULL COMMENT '申请的管理员账号',
   `password` VARCHAR(255) NOT NULL COMMENT '申请时填写的密码（加密后存储）',
   `purpose` VARCHAR(500) NOT NULL COMMENT '需求说明',
-  `verify_code` VARCHAR(16) DEFAULT NULL COMMENT '邮箱验证码（可选）',
+  `verify_code` VARCHAR(16) DEFAULT NULL COMMENT '邮箱验证码',
   `apply_status` TINYINT NOT NULL DEFAULT 0 COMMENT '审核状态：0-待审核 1-通过 2-拒绝',
   `review_by` BIGINT DEFAULT NULL COMMENT '审核人ID（关联sys_user.id）',
   `review_time` DATETIME DEFAULT NULL COMMENT '审核时间',
@@ -485,10 +485,10 @@ INSERT INTO `sys_user` (`id`, `username`, `password`, `role`, `real_name`, `emai
 (3, 'driver02', '123456', 3, '李伟强', 'li.wq@fleet.com', '13922341234', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver02', 1, '模拟驾驶员'),
 (4, 'driver03', '123456', 3, '孙梅', 'sun.m@fleet.com', '13544552233', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver03', 1, '模拟驾驶员');
 
-INSERT INTO `driver_profile` (`id`, `user_id`, `created_by`, `employee_id`, `id_card_no`, `license_no`, `license_type`, `gender`, `birth_date`, `address`, `emergency_contact`, `emergency_phone`, `hire_date`, `photo_url`, `status`, `score`, `safety_rating`, `last_medical_check`, `last_login_time`, `total_trips`, `total_violations`) VALUES
-(1, 2, 1, 'EMP88021', '440100199001012121', 'LICEMP88021', 'A1', 1, '1990-01-01', '广东省广州市天河区示例地址', '家属', '13900000000', '2020-05-12', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver01', 1, 96.00, 4.8, '2026-03-01', '2026-04-30 09:30:00', 296, 2),
-(2, 3, 1, 'EMP88025', '440100199001012525', 'LICEMP88025', 'A2', 1, '1990-01-01', '广东省广州市天河区示例地址', '家属', '13900000000', '2020-05-12', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver02', 1, 82.00, 4.2, '2026-03-01', '2026-04-30 09:30:00', 282, 5),
-(3, 4, 1, 'EMP90011', '440100199001011111', 'LICEMP90011', 'B2', 2, '1994-01-01', '广东省广州市天河区示例地址', '家属', '13900000000', '2024-01-15', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver03', 1, 93.00, 4.7, '2026-03-01', '2026-04-30 09:30:00', 180, 0);
+INSERT INTO `driver_profile` (`id`, `user_id`, `created_by`, `employee_id`, `id_card_no`, `license_no`, `license_type`, `gender`, `birth_date`, `address`, `hire_date`, `photo_url`) VALUES
+(1, 2, 1, 'EMP88021', '440100199001012121', 'LICEMP88021', 'A1', 1, '1990-01-01', '广东省广州市天河区示例地址', '2020-05-12', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver01'),
+(2, 3, 1, 'EMP88025', '440100199001012525', 'LICEMP88025', 'A2', 1, '1990-01-01', '广东省广州市天河区示例地址', '2020-05-12', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver02'),
+(3, 4, 1, 'EMP90011', '440100199001011111', 'LICEMP90011', 'B2', 2, '1994-01-01', '广东省广州市天河区示例地址', '2024-01-15', 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver03');
 
 INSERT INTO `vehicle_info` (`id`, `plate_no`, `vehicle_type`, `brand_model`, `device_sn`, `camera_channel_no`, `status`) VALUES
 (1, '粤A·88888', '大型客车', '宇通客车', 'DEV-EMP88021', 'CH-01', 1),
@@ -528,14 +528,23 @@ INSERT INTO `driver_safety_profile` (`driver_id`, `profile_status`, `profile_sco
 (2, 0, 82.00, '[]', '[]', '安全画像生成中', NOW()),
 (3, 1, 93.00, '[]', '[]', '当前驾驶习惯整体稳定', NOW());
 
-INSERT INTO `violation_record` (`driver_id`, `vehicle_id`, `session_id`, `violation_type`, `violation_name`, `danger_level`, `algorithm_score`, `occur_time`, `duration_seconds`, `evidence_start_time`, `evidence_end_time`, `video_url`, `snapshot_url`, `process_status`) VALUES
-(1, 1, NULL, 1, '分心驾驶告警', 2, 0.82, NOW() - INTERVAL 2 DAY, 12, NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY + INTERVAL 12 SECOND, 'https://example.com/video/1.mp4', 'https://example.com/snap/1.jpg', 0),
-(2, 2, NULL, 2, '疲劳驾驶阈值', 3, 0.91, NOW() - INTERVAL 3 DAY, 18, NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY + INTERVAL 18 SECOND, 'https://example.com/video/2.mp4', 'https://example.com/snap/2.jpg', 0);
+INSERT INTO `violation_record` (`id`, `driver_id`, `vehicle_id`, `alert_id`, `session_id`, `violation_type`, `occur_time`) VALUES
+(1, 1, 1, NULL, NULL, 'DISTRACTION', NOW() - INTERVAL 2 DAY),
+(2, 2, 2, NULL, NULL, 'FATIGUE', NOW() - INTERVAL 3 DAY);
 
-INSERT INTO `monthly_report` (`driver_id`, `report_month`, `report_title`, `report_summary`, `avg_session_score`, `total_violations`, `generate_status`, `push_status`, `generate_time`, `push_time`) VALUES
-(1, '2026.04', '2026.04 月度安全报告', '本月驾驶表现整体稳定', 96.00, 2, '{}', 1, 1, NOW(), NOW()),
-(1, '2026.03', '2026.03 月度安全报告', '本月驾驶表现整体稳定', 95.00, 1, '{}', 1, 1, NOW(), NOW()),
-(2, '2026.04', '2026.04 月度安全报告', '本月驾驶表现整体稳定', 82.00, 5, '{}', 1, 1, NOW(), NOW());
+INSERT INTO `violation_detail` (`violation_id`, `violation_name`, `danger_level`, `duration_seconds`, `specific_behavior`, `evidence_snapshot_url`, `evidence_video_url`) VALUES
+(1, '分心驾驶告警', 2, 12, '驾驶过程中视线长时间偏离前方', 'https://example.com/snap/1.jpg', 'https://example.com/video/1.mp4'),
+(2, '疲劳驾驶阈值', 3, 18, '连续闭眼与点头时长超过阈值', 'https://example.com/snap/2.jpg', 'https://example.com/video/2.mp4');
+
+INSERT INTO `monthly_report` (`id`, `driver_id`, `report_month`, `report_title`, `report_summary`, `avg_session_score`, `total_violations`, `generate_status`, `push_status`, `generate_time`, `push_time`) VALUES
+(1, 1, '2026.04', '2026.04 月度安全报告', '本月驾驶表现整体稳定', 96.00, 2, 1, 1, NOW(), NOW()),
+(2, 1, '2026.03', '2026.03 月度安全报告', '本月驾驶表现整体稳定', 95.00, 1, 1, 1, NOW(), NOW()),
+(3, 2, '2026.04', '2026.04 月度安全报告', '本月驾驶表现整体稳定', 82.00, 5, 1, 1, NOW(), NOW());
+
+INSERT INTO `monthly_report_content` (`report_id`, `report_json`, `pdf_url`) VALUES
+(1, JSON_OBJECT('overview', '本月驾驶表现整体稳定', 'score', 96.00, 'violations', 2), 'https://example.com/reports/2026-04-driver-1.pdf'),
+(2, JSON_OBJECT('overview', '本月驾驶表现整体稳定', 'score', 95.00, 'violations', 1), 'https://example.com/reports/2026-03-driver-1.pdf'),
+(3, JSON_OBJECT('overview', '本月驾驶表现整体稳定', 'score', 82.00, 'violations', 5), 'https://example.com/reports/2026-04-driver-2.pdf');
 
 INSERT INTO `announcement` (`id`, `title`, `content`, `type`, `author_name`, `publisher_id`, `is_pinned`, `status`, `publish_time`, `read_count`) VALUES
 (1, '今日驾驶前核验已完成，请确认班次信息', '系统已为您完成今日驾驶资质、车辆状态与排班匹配校验。', 'notice', '调度中心', 1, 1, 1, NOW(), 86),
