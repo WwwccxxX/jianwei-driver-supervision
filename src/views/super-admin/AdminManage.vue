@@ -81,9 +81,9 @@ const paginatedAuditList = computed(() => {
 const totalPages = computed(() => Math.ceil(filteredAuditList.value.length / pageSize.value) || 1);
 const totalRequests = computed(() => requests.value.length);
 
-const formatCompany = (item: AdminApplyListItem) => item.purpose.match(/企业：([^；]+)/)?.[1] || '未填写企业';
-const formatContactName = (item: AdminApplyListItem) => item.purpose.match(/联系人：([^；]+)/)?.[1] || item.username || item.email;
-const formatRequestDetail = (item: AdminApplyListItem) => item.purpose.match(/需求：(.*)$/)?.[1] || item.purpose;
+const formatCompany = (item: AdminApplyListItem) => item.companyName || '未填写企业';
+const formatContactName = (item: AdminApplyListItem) => item.contactName || item.username || item.email;
+const formatRequestDetail = (item: AdminApplyListItem) => item.purpose;
 
 const loadRequests = async () => {
   loadingRequests.value = true;

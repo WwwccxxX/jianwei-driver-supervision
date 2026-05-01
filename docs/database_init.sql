@@ -39,10 +39,12 @@ CREATE TABLE `sys_user` (
 DROP TABLE IF EXISTS `admin_register_apply`;
 CREATE TABLE `admin_register_apply` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `contact_name` VARCHAR(64) NOT NULL COMMENT '联系人姓名',
+  `company_name` VARCHAR(128) DEFAULT NULL COMMENT '企业名称',
   `email` VARCHAR(128) NOT NULL COMMENT '申请邮箱',
   `username` VARCHAR(64) NOT NULL COMMENT '申请的管理员账号',
-  `password` VARCHAR(255) NOT NULL COMMENT '申请时填写的密码（明文或加密）',
-  `purpose` VARCHAR(255) NOT NULL COMMENT '用途说明',
+  `password` VARCHAR(255) NOT NULL COMMENT '申请时填写的密码（加密后存储）',
+  `purpose` VARCHAR(500) NOT NULL COMMENT '需求说明',
   `verify_code` VARCHAR(16) DEFAULT NULL COMMENT '邮箱验证码（可选）',
   `apply_status` TINYINT NOT NULL DEFAULT 0 COMMENT '审核状态：0-待审核 1-通过 2-拒绝',
   `review_by` BIGINT DEFAULT NULL COMMENT '审核人ID（关联sys_user.id）',
@@ -80,7 +82,6 @@ CREATE TABLE `driver_profile` (
   `score` DECIMAL(6,2) NOT NULL DEFAULT 100.00 COMMENT '当前综合安全分',
   `safety_rating` DECIMAL(3,1) NOT NULL DEFAULT 5.0 COMMENT '安全评级（前端 safetyRating）',
   `last_medical_check` DATE DEFAULT NULL COMMENT '最近体检日期',
-  `last_login_time` DATETIME DEFAULT NULL COMMENT '最近登录时间（档案冗余）',
   `total_trips` INT NOT NULL DEFAULT 0 COMMENT '累计行程次数',
   `total_violations` INT NOT NULL DEFAULT 0 COMMENT '累计违规次数',
   `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
@@ -395,8 +396,6 @@ CREATE TABLE `monthly_report` (
   `report_summary` TEXT COMMENT '报告摘要',
   `avg_session_score` DECIMAL(6,2) DEFAULT NULL COMMENT '当月行程平均分',
   `total_violations` INT DEFAULT 0 COMMENT '当月违规总数',
-  `report_json` JSON DEFAULT NULL COMMENT '月报详情JSON',
-  `pdf_url` VARCHAR(255) DEFAULT NULL COMMENT 'PDF文件URL',
   `generate_status` TINYINT NOT NULL DEFAULT 0 COMMENT '生成状态：0-待生成 1-已生成 2-生成失败',
   `push_status` TINYINT NOT NULL DEFAULT 0 COMMENT '推送状态：0-未推送 1-已推送',
   `generate_time` DATETIME DEFAULT NULL COMMENT '报告生成时间',
@@ -407,7 +406,21 @@ CREATE TABLE `monthly_report` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_driver_month` (`driver_id`, `report_month`),
   CONSTRAINT `fk_report_driver` FOREIGN KEY (`driver_id`) REFERENCES `driver_profile`(`id`) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='月度报告表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='月度报告主表';
+
+DROP TABLE IF EXISTS `monthly_report_content`;
+CREATE TABLE `monthly_report_content` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `report_id` BIGINT NOT NULL COMMENT '月报ID（monthly_report.id）',
+  `report_json` JSON DEFAULT NULL COMMENT '月报详情JSON',
+  `pdf_url` VARCHAR(255) DEFAULT NULL COMMENT 'PDF文件URL',
+  `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除 1-已删除',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_monthly_report_content_report` (`report_id`),
+  CONSTRAINT `fk_report_content_report` FOREIGN KEY (`report_id`) REFERENCES `monthly_report`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='月报内容扩展表';
 
 -- =========================
 -- 8. 公告与操作日志
@@ -533,7 +546,7 @@ INSERT INTO `violation_record` (`driver_id`, `vehicle_id`, `session_id`, `violat
 (1, 1, NULL, 1, '分心驾驶告警', 2, 0.82, NOW() - INTERVAL 2 DAY, 12, NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY + INTERVAL 12 SECOND, 'https://example.com/video/1.mp4', 'https://example.com/snap/1.jpg', 0),
 (2, 2, NULL, 2, '疲劳驾驶阈值', 3, 0.91, NOW() - INTERVAL 3 DAY, 18, NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY + INTERVAL 18 SECOND, 'https://example.com/video/2.mp4', 'https://example.com/snap/2.jpg', 0);
 
-INSERT INTO `monthly_report` (`driver_id`, `report_month`, `report_title`, `report_summary`, `avg_session_score`, `total_violations`, `report_json`, `generate_status`, `push_status`, `generate_time`, `push_time`) VALUES
+INSERT INTO `monthly_report` (`driver_id`, `report_month`, `report_title`, `report_summary`, `avg_session_score`, `total_violations`, `generate_status`, `push_status`, `generate_time`, `push_time`) VALUES
 (1, '2026.04', '2026.04 月度安全报告', '本月驾驶表现整体稳定', 96.00, 2, '{}', 1, 1, NOW(), NOW()),
 (1, '2026.03', '2026.03 月度安全报告', '本月驾驶表现整体稳定', 95.00, 1, '{}', 1, 1, NOW(), NOW()),
 (2, '2026.04', '2026.04 月度安全报告', '本月驾驶表现整体稳定', 82.00, 5, '{}', 1, 1, NOW(), NOW());

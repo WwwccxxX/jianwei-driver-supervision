@@ -14,6 +14,10 @@ public class AdminRegisterApply {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    private String contactName;
+
+    private String companyName;
+
     private String email;
 
     private String username;

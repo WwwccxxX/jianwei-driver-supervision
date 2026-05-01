@@ -32,7 +32,6 @@ public class DriverProfile {
     private BigDecimal score;
     private BigDecimal safetyRating;
     private LocalDate lastMedicalCheck;
-    private LocalDateTime lastLoginTime;
     private Integer totalTrips;
     private Integer totalViolations;
     private Integer deleted;

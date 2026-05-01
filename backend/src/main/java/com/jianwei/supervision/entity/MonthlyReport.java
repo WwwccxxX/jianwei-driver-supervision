@@ -20,8 +20,6 @@ public class MonthlyReport {
     private String reportSummary;
     private BigDecimal avgSessionScore;
     private Integer totalViolations;
-    private String reportJson;
-    private String pdfUrl;
     private Integer generateStatus;
     private Integer pushStatus;
     private LocalDateTime generateTime;

@@ -24,6 +24,7 @@ public class DataSeeder implements CommandLineRunner {
     private final DriverDocumentMapper driverDocumentMapper;
     private final DriverSafetyProfileMapper safetyProfileMapper;
     private final MonthlyReportMapper monthlyReportMapper;
+    private final MonthlyReportContentMapper monthlyReportContentMapper;
     private final ViolationRecordMapper violationRecordMapper;
     private final PasswordEncoder passwordEncoder;
 
@@ -31,7 +32,7 @@ public class DataSeeder implements CommandLineRunner {
                       VehicleInfoMapper vehicleInfoMapper, DriverVehicleBindMapper bindMapper,
                       MonitorStreamMapper monitorStreamMapper, AnnouncementMapper announcementMapper,
                       DriverDocumentMapper driverDocumentMapper, DriverSafetyProfileMapper safetyProfileMapper,
-                      MonthlyReportMapper monthlyReportMapper, ViolationRecordMapper violationRecordMapper,
+                      MonthlyReportMapper monthlyReportMapper, MonthlyReportContentMapper monthlyReportContentMapper, ViolationRecordMapper violationRecordMapper,
                       PasswordEncoder passwordEncoder) {
         this.sysUserMapper = sysUserMapper;
         this.driverProfileMapper = driverProfileMapper;
@@ -42,6 +43,7 @@ public class DataSeeder implements CommandLineRunner {
         this.driverDocumentMapper = driverDocumentMapper;
         this.safetyProfileMapper = safetyProfileMapper;
         this.monthlyReportMapper = monthlyReportMapper;
+        this.monthlyReportContentMapper = monthlyReportContentMapper;
         this.violationRecordMapper = violationRecordMapper;
         this.passwordEncoder = passwordEncoder;
     }
@@ -116,7 +118,6 @@ public class DataSeeder implements CommandLineRunner {
         driver.setScore(BigDecimal.valueOf(score));
         driver.setSafetyRating(BigDecimal.valueOf(rating));
         driver.setLastMedicalCheck(LocalDate.now().minusMonths(2));
-        driver.setLastLoginTime(LocalDateTime.now().minusDays(1));
         driver.setTotalTrips(200 + score);
         driver.setTotalViolations(violations);
         driver.setDeleted(0);
@@ -199,13 +200,18 @@ public class DataSeeder implements CommandLineRunner {
         report.setReportSummary("本月驾驶表现整体稳定");
         report.setAvgSessionScore(BigDecimal.valueOf(score));
         report.setTotalViolations(violations);
-        report.setReportJson("{}");
         report.setGenerateStatus(1);
         report.setPushStatus(1);
         report.setGenerateTime(LocalDateTime.now().minusDays(3));
         report.setPushTime(LocalDateTime.now().minusDays(2));
         report.setDeleted(0);
         monthlyReportMapper.insert(report);
+
+        MonthlyReportContent content = new MonthlyReportContent();
+        content.setReportId(report.getId());
+        content.setReportJson("{}");
+        content.setDeleted(0);
+        monthlyReportContentMapper.insert(content);
     }
 
     private void seedViolation(Long driverId, String name, int level) {

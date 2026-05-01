@@ -32,6 +32,8 @@ export interface AdminApplyResponseData {
 
 export interface AdminApplyListItem {
   id: number;
+  contactName: string;
+  companyName?: string | null;
   email: string;
   username: string;
   purpose: string;

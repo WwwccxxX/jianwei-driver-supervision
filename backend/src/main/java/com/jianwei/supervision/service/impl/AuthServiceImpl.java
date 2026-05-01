@@ -91,10 +91,12 @@ public class AuthServiceImpl implements AuthService {
         }
         String storedPurpose = buildPurpose(request);
         AdminRegisterApply apply = new AdminRegisterApply();
+        apply.setContactName(request.getContactName().trim());
+        apply.setCompanyName(StringUtils.hasText(request.getCompanyName()) ? request.getCompanyName().trim() : null);
         apply.setEmail(request.getEmail());
         apply.setUsername(finalUsername);
         apply.setPassword(passwordEncoder.encode(resolvePassword(request)));
-        apply.setPurpose(storedPurpose);
+        apply.setPurpose(request.getPurpose().trim());
         apply.setVerifyCode(request.getVerifyCode());
         apply.setApplyStatus(0);
         apply.setDeleted(0);
@@ -189,6 +191,8 @@ public class AuthServiceImpl implements AuthService {
     private AdminApplyListItemVO toApplyVO(AdminRegisterApply apply) {
         AdminApplyListItemVO vo = new AdminApplyListItemVO();
         vo.setId(apply.getId());
+        vo.setContactName(apply.getContactName());
+        vo.setCompanyName(apply.getCompanyName());
         vo.setEmail(apply.getEmail());
         vo.setUsername(apply.getUsername());
         vo.setPurpose(apply.getPurpose());
