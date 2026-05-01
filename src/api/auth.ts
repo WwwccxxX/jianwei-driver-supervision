@@ -16,6 +16,9 @@ export async function sendAdminApplyVerifyCode(payload: { email: string }) {
 
 export async function login(payload: { account: string; password: string }) {
   const { data } = await api.post<ApiResponse<LoginResponseData>>('/api/auth/login', payload);
+  if (data.code !== 200 || !data.data) {
+    throw new Error(data.message || '登录失败');
+  }
   return data.data;
 }
 

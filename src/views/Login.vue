@@ -42,7 +42,7 @@ const handleLogin = async () => {
       router.push('/admin');
     }
   } catch (error: any) {
-    triggerError(error?.response?.data?.message || '登录失败，请重试');
+    triggerError(error?.response?.data?.message || error?.message || '登录失败，请重试');
   } finally {
     if (btn) btn.disabled = false;
     isSubmitting.value = false;

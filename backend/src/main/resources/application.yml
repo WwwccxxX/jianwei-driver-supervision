@@ -39,7 +39,7 @@ app:
     from: 1530893347@qq.com
     notify-to: wwwctxt_37@163.com
   jwt:
-    secret: <SECRET>
+    secret: jianwei-supervision-jwt-secret-key-2026-safe-demo
     expire-hours: 72
 
 mybatis-plus:

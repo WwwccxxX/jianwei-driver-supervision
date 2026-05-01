@@ -7,8 +7,11 @@ import {
   LogOut, Menu, ChevronLeft
 } from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
+import { useAuth } from '../../composables/useAuth';
+import { logout as logoutRequest } from '../../api/auth';
 
 const { themeClasses } = useTheme();
+const { clearAuth } = useAuth();
 const route = useRoute();
 const router = useRouter();
 const isSidebarCollapsed = ref(false);
@@ -32,8 +35,15 @@ const navigate = (item: any) => {
   router.push(item.path);
 };
 
-const logout = () => {
-  router.push('/login');
+const logout = async () => {
+  try {
+    await logoutRequest();
+  } catch {
+    // ignore logout request failures and clear local auth anyway
+  } finally {
+    clearAuth();
+    router.replace('/login');
+  }
 };
 </script>
 
@@ -90,7 +100,7 @@ const logout = () => {
         :class="['w-full flex items-center gap-4 px-4 py-3 rounded-xl transition-colors duration-200 text-red-500/60 hover:text-red-500', 'hover:' + themeClasses.item]"
       >
         <component :is="LogOut" :size="20" />
-        <span class="text-[12px] font-bold uppercase tracking-widest whitespace-nowrap font-bold">退出登陆</span>
+        <span class="text-[12px] font-bold uppercase tracking-widest whitespace-nowrap font-bold">退出登录</span>
       </button>
     </div>
   </aside>

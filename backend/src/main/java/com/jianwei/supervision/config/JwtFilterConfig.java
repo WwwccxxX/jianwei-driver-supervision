@@ -11,7 +11,7 @@ public class JwtFilterConfig {
     public FilterRegistrationBean<JwtAuthenticationFilter> jwtAuthenticationFilterRegistration(JwtAuthenticationFilter filter) {
         FilterRegistrationBean<JwtAuthenticationFilter> bean = new FilterRegistrationBean<>();
         bean.setFilter(filter);
-        bean.addUrlPatterns("/*");
+        bean.addUrlPatterns("/api/*");
         bean.setOrder(2);
         return bean;
     }

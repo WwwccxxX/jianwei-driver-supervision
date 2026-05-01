@@ -53,6 +53,7 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         seedAdmin();
+        repairSeedUserPasswords();
         if (driverProfileMapper.selectCount(new LambdaQueryWrapper<DriverProfile>().eq(DriverProfile::getDeleted, 0)) == 0) {
             seedDrivers();
         }
@@ -85,6 +86,29 @@ public class DataSeeder implements CommandLineRunner {
         seedDriver(admin.getId(), "driver01", "张建军", "zhang.jj@fleet.com", "13800128890", "EMP88021", "A1", "粤A·88888", true, 2, List.of("2026.04", "2026.03"));
         seedDriver(admin.getId(), "driver02", "李伟强", "li.wq@fleet.com", "13922341234", "EMP88025", "A2", "粤B·77777", false, 5, List.of("2026.04", "2026.03"));
         seedDriver(admin.getId(), "driver03", "孙梅", "sun.m@fleet.com", "13544552233", "EMP90011", "B2", "粤B·11223", true, 0, List.of());
+    }
+
+    private void repairSeedUserPasswords() {
+        repairSeedUserPassword("wcxt", "111");
+        repairSeedUserPassword("driver01", "123456");
+        repairSeedUserPassword("driver02", "123456");
+        repairSeedUserPassword("driver03", "123456");
+    }
+
+    private void repairSeedUserPassword(String username, String rawPassword) {
+        SysUser user = sysUserMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUsername, username)
+                .eq(SysUser::getDeleted, 0)
+                .last("limit 1"));
+        if (user == null || isBcryptPassword(user.getPassword())) {
+            return;
+        }
+        user.setPassword(passwordEncoder.encode(rawPassword));
+        sysUserMapper.updateById(user);
+    }
+
+    private boolean isBcryptPassword(String password) {
+        return password != null && (password.startsWith("$2a$") || password.startsWith("$2b$") || password.startsWith("$2y$"));
     }
 
     private void seedDriver(Long adminId, String username, String realName, String email, String phone, String employeeId,
