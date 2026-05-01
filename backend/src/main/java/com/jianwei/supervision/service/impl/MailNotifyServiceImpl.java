@@ -20,6 +20,19 @@ public class MailNotifyServiceImpl implements MailNotifyService {
     }
 
     @Override
+    public void sendApplyVerifyCode(String email, String verifyCode) {
+        if (!StringUtils.hasText(mailNotifyProperties.getFrom())) {
+            throw new IllegalStateException("邮件发件人未配置");
+        }
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailNotifyProperties.getFrom());
+        message.setTo(email);
+        message.setSubject("【见微】管理员申请验证码");
+        message.setText("您的验证码为：" + verifyCode + "\n\n5 分钟内有效，请勿泄露给他人。");
+        javaMailSender.send(message);
+    }
+
+    @Override
     public void sendApplyNotification(AdminApplyRequest request, String finalUsername, Long applyId, String purposeSummary) {
         if (!StringUtils.hasText(mailNotifyProperties.getNotifyTo())) {
             return;

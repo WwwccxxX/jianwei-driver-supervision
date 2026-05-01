@@ -8,7 +8,7 @@ import {
   FileText, Users, Clock, CheckCircle2,
   ArrowRight
 } from 'lucide-vue-next';
-import { submitAdminApply } from '../api/auth';
+import { sendAdminApplyVerifyCode, submitAdminApply } from '../api/auth';
 
 const router = useRouter();
 const isScrolled = ref(false);
@@ -18,9 +18,13 @@ const applyForm = ref({
   contactName: '',
   companyName: '',
   email: '',
+  password: '',
+  verifyCode: '',
   purpose: '',
 });
 const applySubmitting = ref(false);
+const sendingVerifyCode = ref(false);
+const verifyCodeCountdown = ref(0);
 const applyError = ref('');
 const applySuccess = ref('');
 const suggestedUsername = ref('');
@@ -35,6 +39,7 @@ const navLinks = [
 
 let lastScrollY = 0;
 let tagInterval: number | undefined;
+let verifyCodeTimer: number | undefined;
 const handleScroll = () => {
   const currentScrollY = window.scrollY;
   isScrolled.value = currentScrollY > 100;
@@ -63,6 +68,9 @@ onUnmounted(() => {
   if (tagInterval) {
     window.clearInterval(tagInterval);
   }
+  if (verifyCodeTimer) {
+    window.clearInterval(verifyCodeTimer);
+  }
 });
 
 const scrollToSection = (href: string) => {
@@ -79,6 +87,43 @@ const goToLogin = () => {
   router.push('/login');
 };
 
+const startVerifyCodeCountdown = () => {
+  verifyCodeCountdown.value = 60;
+  if (verifyCodeTimer) {
+    window.clearInterval(verifyCodeTimer);
+  }
+  verifyCodeTimer = window.setInterval(() => {
+    if (verifyCodeCountdown.value <= 1) {
+      verifyCodeCountdown.value = 0;
+      if (verifyCodeTimer) {
+        window.clearInterval(verifyCodeTimer);
+        verifyCodeTimer = undefined;
+      }
+      return;
+    }
+    verifyCodeCountdown.value -= 1;
+  }, 1000);
+};
+
+const handleSendVerifyCode = async () => {
+  applyError.value = '';
+  applySuccess.value = '';
+  if (!applyForm.value.email.trim()) {
+    applyError.value = '请先填写邮箱';
+    return;
+  }
+  sendingVerifyCode.value = true;
+  try {
+    const response = await sendAdminApplyVerifyCode({ email: applyForm.value.email.trim() });
+    applySuccess.value = response.message || '验证码已发送，请注意查收邮箱';
+    startVerifyCodeCountdown();
+  } catch (error: any) {
+    applyError.value = error?.response?.data?.message || '验证码发送失败，请稍后重试';
+  } finally {
+    sendingVerifyCode.value = false;
+  }
+};
+
 const handleApplySubmit = async () => {
   applyError.value = '';
   applySuccess.value = '';
@@ -87,17 +132,23 @@ const handleApplySubmit = async () => {
     applyError.value = '请填写姓名、邮箱和需求说明';
     return;
   }
+  if (!applyForm.value.verifyCode.trim()) {
+    applyError.value = '请输入邮箱验证码';
+    return;
+  }
   applySubmitting.value = true;
   try {
     const result = await submitAdminApply({
       contactName: applyForm.value.contactName.trim(),
       companyName: applyForm.value.companyName.trim(),
       email: applyForm.value.email.trim(),
+      password: applyForm.value.password.trim() || undefined,
+      verifyCode: applyForm.value.verifyCode.trim() || undefined,
       purpose: applyForm.value.purpose.trim(),
     });
     applySuccess.value = result.message;
     suggestedUsername.value = result.suggestedUsername;
-    applyForm.value = { contactName: '', companyName: '', email: '', purpose: '' };
+    applyForm.value = { contactName: '', companyName: '', email: '', password: '', verifyCode: '', purpose: '' };
   } catch (error: any) {
     applyError.value = error?.response?.data?.message || '申请提交失败，请稍后重试';
   } finally {
@@ -467,14 +518,45 @@ const features = [
                   </div>
                 </div>
 
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  <div class="space-y-2">
+                    <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">联系方式</label>
+                    <input
+                      v-model="applyForm.email"
+                      type="email"
+                      placeholder="邮箱"
+                      class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"
+                    />
+                  </div>
+                  <div class="space-y-2">
+                    <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">自定义密码</label>
+                    <input
+                      v-model="applyForm.password"
+                      type="password"
+                      placeholder="可选，留空则自动生成"
+                      class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"
+                    />
+                  </div>
+                </div>
+
                 <div class="space-y-2">
-                  <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">联系方式</label>
-                  <input
-                    v-model="applyForm.email"
-                    type="email"
-                    placeholder="邮箱"
-                    class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"
-                  />
+                  <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">邮箱验证码</label>
+                  <div class="flex flex-col sm:flex-row gap-3">
+                    <input
+                      v-model="applyForm.verifyCode"
+                      type="text"
+                      placeholder="输入收到的验证码"
+                      class="flex-1 bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"
+                    />
+                    <button
+                      type="button"
+                      :disabled="sendingVerifyCode || verifyCodeCountdown > 0"
+                      @click="handleSendVerifyCode"
+                      class="sm:min-w-[132px] bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm font-semibold hover:border-white/30 hover:bg-white/[0.06] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {{ sendingVerifyCode ? '发送中...' : verifyCodeCountdown > 0 ? `${verifyCodeCountdown}s后重发` : '发送验证码' }}
+                    </button>
+                  </div>
                 </div>
 
                 <div class="space-y-2">

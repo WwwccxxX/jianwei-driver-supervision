@@ -5,6 +5,7 @@ import com.jianwei.supervision.common.UserContextHolder;
 import com.jianwei.supervision.dto.auth.AdminApplyRequest;
 import com.jianwei.supervision.dto.auth.LoginRequest;
 import com.jianwei.supervision.dto.auth.ReviewAdminApplyRequest;
+import com.jianwei.supervision.dto.auth.SendVerifyCodeRequest;
 import com.jianwei.supervision.service.AuthService;
 import com.jianwei.supervision.vo.auth.AdminApplyListItemVO;
 import com.jianwei.supervision.vo.auth.AdminApplyResponse;
@@ -27,6 +28,12 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpServletRequest) {
         return ApiResponse.success(authService.login(request, resolveClientIp(httpServletRequest)));
+    }
+
+    @PostMapping("/apply/verify-code")
+    public ApiResponse<Object> sendApplyVerifyCode(@Valid @RequestBody SendVerifyCodeRequest request) {
+        authService.sendApplyVerifyCode(request);
+        return ApiResponse.success("验证码已发送，请注意查收邮箱", null);
     }
 
     @PostMapping("/apply")

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.jianwei.supervision.dto.auth.AdminApplyRequest;
 import com.jianwei.supervision.dto.auth.LoginRequest;
 import com.jianwei.supervision.dto.auth.ReviewAdminApplyRequest;
+import com.jianwei.supervision.dto.auth.SendVerifyCodeRequest;
 import com.jianwei.supervision.entity.AdminRegisterApply;
 import com.jianwei.supervision.entity.SysUser;
 import com.jianwei.supervision.mapper.AdminRegisterApplyMapper;
@@ -15,6 +16,7 @@ import com.jianwei.supervision.vo.auth.AdminApplyListItemVO;
 import com.jianwei.supervision.vo.auth.AdminApplyResponse;
 import com.jianwei.supervision.vo.auth.CurrentUserResponse;
 import com.jianwei.supervision.vo.auth.LoginResponse;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,27 +26,32 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class AuthServiceImpl implements AuthService {
 
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final String APPLY_VERIFY_CODE_PREFIX = "auth:apply:verify-code:";
     private final SysUserMapper sysUserMapper;
     private final AdminRegisterApplyMapper adminRegisterApplyMapper;
     private final PasswordEncoder passwordEncoder;
     private final MailNotifyService mailNotifyService;
     private final JwtTokenProvider jwtTokenProvider;
+    private final RedisTemplate<String, Object> redisTemplate;
 
     public AuthServiceImpl(SysUserMapper sysUserMapper,
                            AdminRegisterApplyMapper adminRegisterApplyMapper,
                            PasswordEncoder passwordEncoder,
                            MailNotifyService mailNotifyService,
-                           JwtTokenProvider jwtTokenProvider) {
+                           JwtTokenProvider jwtTokenProvider,
+                           RedisTemplate<String, Object> redisTemplate) {
         this.sysUserMapper = sysUserMapper;
         this.adminRegisterApplyMapper = adminRegisterApplyMapper;
         this.passwordEncoder = passwordEncoder;
         this.mailNotifyService = mailNotifyService;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.redisTemplate = redisTemplate;
     }
 
     @Override
@@ -80,11 +87,23 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    public void sendApplyVerifyCode(SendVerifyCodeRequest request) {
+        String email = request.getEmail().trim();
+        if (existsUserByEmail(email) || existsPendingApplyByEmail(email)) {
+            throw new IllegalArgumentException("该邮箱已存在账号或待审核申请，请勿重复发送");
+        }
+        String verifyCode = buildVerifyCode();
+        redisTemplate.opsForValue().set(buildVerifyCodeKey(email), verifyCode, 5, TimeUnit.MINUTES);
+        mailNotifyService.sendApplyVerifyCode(email, verifyCode);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public AdminApplyResponse submitAdminApply(AdminApplyRequest request) {
         if (existsUserByEmail(request.getEmail()) || existsPendingApplyByEmail(request.getEmail())) {
             throw new IllegalArgumentException("该邮箱已存在账号或待审核申请，请勿重复提交");
         }
+        validateVerifyCode(request.getEmail(), request.getVerifyCode());
         String finalUsername = buildUsername(request);
         if (existsUserByUsername(finalUsername) || existsPendingApplyByUsername(finalUsername)) {
             throw new IllegalArgumentException("申请账号已存在，请更换后重试");
@@ -221,6 +240,25 @@ public class AuthServiceImpl implements AuthService {
     private String buildUsername(AdminApplyRequest request) {
         if (StringUtils.hasText(request.getUsername())) return request.getUsername().trim();
         return (request.getEmail().split("@")[0] + ".admin").toLowerCase(Locale.ROOT);
+    }
+
+    private void validateVerifyCode(String email, String verifyCode) {
+        if (!StringUtils.hasText(verifyCode)) {
+            throw new IllegalArgumentException("请输入邮箱验证码");
+        }
+        Object cachedCode = redisTemplate.opsForValue().get(buildVerifyCodeKey(email.trim()));
+        if (cachedCode == null || !verifyCode.trim().equals(String.valueOf(cachedCode))) {
+            throw new IllegalArgumentException("验证码错误或已过期");
+        }
+        redisTemplate.delete(buildVerifyCodeKey(email.trim()));
+    }
+
+    private String buildVerifyCode() {
+        return String.format("%06d", (int) (Math.random() * 1000000));
+    }
+
+    private String buildVerifyCodeKey(String email) {
+        return APPLY_VERIFY_CODE_PREFIX + email.toLowerCase(Locale.ROOT);
     }
 
     private String resolvePassword(AdminApplyRequest request) {

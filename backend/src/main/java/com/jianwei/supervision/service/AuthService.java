@@ -3,6 +3,7 @@ package com.jianwei.supervision.service;
 import com.jianwei.supervision.dto.auth.AdminApplyRequest;
 import com.jianwei.supervision.dto.auth.LoginRequest;
 import com.jianwei.supervision.dto.auth.ReviewAdminApplyRequest;
+import com.jianwei.supervision.dto.auth.SendVerifyCodeRequest;
 import com.jianwei.supervision.vo.auth.AdminApplyListItemVO;
 import com.jianwei.supervision.vo.auth.AdminApplyResponse;
 import com.jianwei.supervision.vo.auth.CurrentUserResponse;
@@ -13,6 +14,8 @@ import java.util.List;
 public interface AuthService {
 
     LoginResponse login(LoginRequest request, String clientIp);
+
+    void sendApplyVerifyCode(SendVerifyCodeRequest request);
 
     AdminApplyResponse submitAdminApply(AdminApplyRequest request);
 
