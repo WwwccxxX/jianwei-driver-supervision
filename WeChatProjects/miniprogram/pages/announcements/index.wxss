@@ -1,0 +1,18 @@
+page { background: #ffffff; }
+.container { padding: 24rpx; }
+.hero-head { padding: 24rpx 0 18rpx; }
+.hero-title { font-size: 40rpx; font-weight: 700; color: #111827; }
+.hero-sub { margin-top: 8rpx; color: #6b7280; font-size: 22rpx; }
+.notice-card { padding: 26rpx 0; border-bottom: 1rpx solid #e5e7eb; }
+.notice-top { display: flex; justify-content: space-between; align-items: center; gap: 20rpx; }
+.notice-title { flex: 1; font-size: 30rpx; font-weight: 700; color: #111827; line-height: 1.5; }
+.notice-status { color: #b91c1c; font-size: 22rpx; }
+.notice-meta { margin-top: 12rpx; color: #9ca3af; font-size: 20rpx; }
+.notice-content { margin-top: 18rpx; color: #374151; font-size: 24rpx; line-height: 1.8; }
+.modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.36); }
+.modal-panel { position: fixed; left: 24rpx; right: 24rpx; bottom: 24rpx; background: #fff; border-radius: 30rpx; padding: 30rpx; }
+.modal-title { font-size: 34rpx; font-weight: 700; color: #111827; line-height: 1.5; }
+.modal-meta { margin-top: 12rpx; color: #9ca3af; font-size: 20rpx; }
+.modal-content { margin-top: 20rpx; color: #374151; font-size: 24rpx; line-height: 1.9; }
+.detail-row { display: flex; justify-content: space-between; padding: 18rpx 0; border-bottom: 1rpx solid #edf2f7; color: #374151; font-size: 22rpx; }
+.close-btn { margin-top: 24rpx; border-radius: 999rpx; background: #111827; color: #fff; }

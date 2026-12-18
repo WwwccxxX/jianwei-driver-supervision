@@ -10,8 +10,9 @@ import {
   Bell, Key, ShieldCheck, Building2,
 } from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
-import { getAdminApplies, reviewAdminApply } from '../../api/auth';
-import type { AdminApplyListItem } from '../../api/types';
+import { authErrorMessage, getAdminApplies, reviewAdminApply } from '../../api/auth';
+import { fetchUserAuditList, updateUserStatus } from '../../api/user-audit';
+import type { AdminApplyListItem, UserAuditItem } from '../../api/types';
 
 const props = defineProps<{
   activeSubTab: string;
@@ -19,31 +20,7 @@ const props = defineProps<{
 
 const { themeClasses, currentTheme } = useTheme();
 
-const auditList = ref([
-  { id: 'SYS-101', name: '张劲松', email: 'zhang@sf.com', phone: '13800138000', type: 'admin', status: 'active', region: '华东', company: '顺丰速运', points: 1250, lastActive: '12分钟前', joinDate: '2024-05-12' },
-  { id: 'SYS-102', name: '王大利', email: 'wang@jitu.com', phone: '13911223344', type: 'driver', status: 'disabled', region: '全国', company: '极兔速递', points: 8560, lastActive: '1天前', joinDate: '2024-08-20' },
-  { id: 'SYS-103', name: '李瑞', email: 'lirui@dev.com', phone: '13755443322', type: 'admin', status: 'active', region: '上海', company: '个人用户', points: 450, lastActive: '5小时前', joinDate: '2025-01-05' },
-  { id: 'SYS-104', name: '莫小贝', email: 'moxb@transport.com', phone: '13399887766', type: 'driver', status: 'active', region: '北京', company: '顺丰速运', points: 920, lastActive: '刚刚', joinDate: '2024-11-30' },
-  { id: 'SYS-105', name: '莫天行', email: 'mtx@pingan.com', phone: '18800001111', type: 'admin', status: 'active', region: '深圳', company: '平安货运', points: 3420, lastActive: '3天前', joinDate: '2023-12-15' },
-  { id: 'SYS-106', name: '陈峰', email: 'chen@ems.com', phone: '13612345678', type: 'driver', status: 'active', region: '广州', company: '极兔速递', points: 5120, lastActive: '2分钟前', joinDate: '2024-02-14' },
-  { id: 'SYS-107', name: '林月', email: 'lin@yunda.com', phone: '13588889999', type: 'admin', status: 'active', region: '杭州', company: '平安货运', points: 2100, lastActive: '刚刚', joinDate: '2024-06-30' },
-  { id: 'SYS-108', name: '赵铁柱', email: 'zhao@sf.com', phone: '13266667777', type: 'driver', status: 'active', region: '成都', company: '顺丰速运', points: 7600, lastActive: '1小时前', joinDate: '2023-09-12' },
-  { id: 'SYS-109', name: '孙悟空', email: 'sun@pa.com', phone: '18911112222', type: 'driver', status: 'disabled', region: '西安', company: '平安货运', points: 300, lastActive: '刚刚', joinDate: '2025-02-10' },
-  { id: 'SYS-110', name: '周杰', email: 'zhou@jt.com', phone: '13144445555', type: 'admin', status: 'active', region: '南京', company: '极兔速递', points: 1200, lastActive: '刚刚', joinDate: '2024-10-01' },
-  ...Array.from({ length: 30 }, (_, i) => ({
-    id: `SYS-${111 + i}`,
-    name: ['王五', '赵六', '钱七', '孙八', '李九', '吴十'][i % 6] + (1 + i),
-    email: `user${111 + i}@example.com`,
-    phone: `13${i % 10}${i % 10}${Math.floor(Math.random() * 8) + 1}8888`,
-    type: i % 3 === 0 ? 'admin' : 'driver',
-    status: Math.random() > 0.1 ? 'active' : 'disabled',
-    region: ['上海', '北京', '深圳', '广州', '武汉', '重庆'][i % 6],
-    company: ['顺丰速运', '极兔速递', '平安货运', '个人用户'][i % 4],
-    points: Math.floor(Math.random() * 5000),
-    lastActive: Math.random() > 0.5 ? '刚刚' : `${(i % 10) + 1}天前`,
-    joinDate: `2024-0${(i % 9) + 1}-15`
-  }))
-]);
+const auditList = ref<UserAuditItem[]>([]);
 
 const selectedMember = ref<any>(null);
 const requests = ref<AdminApplyListItem[]>([]);
@@ -85,6 +62,19 @@ const formatCompany = (item: AdminApplyListItem) => item.companyName || '未填�
 const formatContactName = (item: AdminApplyListItem) => item.contactName || item.username || item.email;
 const formatRequestDetail = (item: AdminApplyListItem) => item.purpose;
 
+const loadAuditList = async () => {
+  const company = companyFilter.value === 'sf' ? '顺丰' : companyFilter.value === 'jt' ? '极兔' : companyFilter.value === 'pa' ? '平安' : undefined;
+  const result = await fetchUserAuditList({
+    keyword: searchText.value || undefined,
+    company,
+    role: roleFilter.value,
+    status: statusFilter.value,
+    page: currentPage.value,
+    pageSize: pageSize.value,
+  });
+  auditList.value = result?.list || [];
+};
+
 const loadRequests = async () => {
   loadingRequests.value = true;
   requestError.value = '';
@@ -92,7 +82,7 @@ const loadRequests = async () => {
     requests.value = await getAdminApplies(0);
     selectedRequests.value = selectedRequests.value.filter(id => requests.value.some(item => item.id === id));
   } catch (error: any) {
-    requestError.value = error?.response?.data?.message || '申请列表加载失败';
+    requestError.value = authErrorMessage(error, '申请列表加载失败');
   } finally {
     loadingRequests.value = false;
   }
@@ -126,7 +116,7 @@ const applyReview = async (reqId: number, approved: boolean) => {
     requestSuccess.value = approved ? '已通过申请并创建管理员账号' : '已拒绝该申请';
     await loadRequests();
   } catch (error: any) {
-    requestError.value = error?.response?.data?.message || '审核操作失败';
+    requestError.value = authErrorMessage(error, '审核操作失败');
   } finally {
     requestActionLoading.value = { ...requestActionLoading.value, [reqId]: false };
     selectedRequests.value = selectedRequests.value.filter(id => id !== reqId);
@@ -140,8 +130,11 @@ const handleBatchApproval = async (approved: boolean) => {
   }
 };
 
-const toggleStatus = (item: any) => {
-  item.status = item.status === 'active' ? 'disabled' : 'active';
+const toggleStatus = async (item: any) => {
+  const nextStatus = item.status === 'active' ? 'disabled' : 'active';
+  await updateUserStatus(item.id, nextStatus === 'active' ? 1 : 0);
+  item.status = nextStatus;
+  item.lastActive = nextStatus === 'active' ? '刚刚' : '离线';
 };
 
 const handleRequest = async (reqId: number, approved: boolean) => {
@@ -160,11 +153,23 @@ watch(() => props.activeSubTab, (tab) => {
   if (tab === 'requests') {
     loadRequests();
   }
+  if (tab === 'list') {
+    loadAuditList();
+  }
 }, { immediate: true });
+
+watch([searchText, companyFilter, roleFilter, statusFilter, currentPage], () => {
+  if (props.activeSubTab === 'list') {
+    loadAuditList();
+  }
+});
 
 onMounted(() => {
   if (props.activeSubTab === 'requests') {
     loadRequests();
+  }
+  if (props.activeSubTab === 'list') {
+    loadAuditList();
   }
 });
 </script>
@@ -502,7 +507,7 @@ onMounted(() => {
                              <p class="text-sm font-black tracking-tight">登录至矩阵管理工作台</p>
                              <span class="text-[10px] font-mono opacity-20 uppercase">2026.04.{{ 26-i }} 09:12</span>
                           </div>
-                          <p class="text-xs font-medium opacity-40">IP: 192.168.1.{{ 20+i }} · 地点: {{ selectedMember.region }}节点</p>
+                          <p class="text-xs font-medium opacity-40">所属区域: {{ selectedMember.region || '未填写' }}</p>
                        </div>
                     </div>
                  </div>

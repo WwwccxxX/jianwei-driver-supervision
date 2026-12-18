@@ -18,5 +18,6 @@ public class LoginResponse {
         private String phone;
         private Integer role;
         private String avatarUrl;
+        private Boolean isOnline;
     }
 }

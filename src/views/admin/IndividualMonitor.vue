@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, nextTick, watch, inject } from 'vue';
+import { ref, shallowRef, onMounted, onUnmounted, computed, nextTick, watch, inject } from 'vue';
+import TRTC from 'trtc-js-sdk';
+import { fetchRealtimeDetail, fetchRealtimeSessions, fetchRealtimeViewerSession, type DriverRealtimeDetail } from '../../api/realtime-monitor';
 
 // --- Injected State ---
 const globalSelectedDriver = inject<any>('globalSelectedDriver');
@@ -37,36 +39,57 @@ interface Driver {
   plate: string;
   status: 'normal' | 'mild' | 'moderate' | 'severe';
   score: number;
-  avatar: string;
+  roomId?: number;
+  note?: string;
+  userId?: string;
+  sessionId?: string;
+  startTime?: string;
+}
+
+interface RealtimeEventItem {
+  id: string;
+  time: string;
+  level: string;
+  label: string;
+  description?: string;
+  confidence?: number;
 }
 
 // --- State ---
-const generateDrivers = () => {
-  const baseDrivers: Driver[] = [
-    { id: '001', name: '李强', plate: '渝B·1C231', status: 'severe', score: 62, avatar: 'https://picsum.photos/seed/driver1/100/100' },
-    { id: '002', name: '张伟', plate: '渝B·1C232', status: 'moderate', score: 78, avatar: 'https://picsum.photos/seed/driver2/100/100' },
-    { id: '003', name: '王建国', plate: '渝B·1C233', status: 'severe', score: 45, avatar: 'https://picsum.photos/seed/driver3/100/100' },
-    { id: '004', name: '赵敏', plate: '渝B·1C234', status: 'mild', score: 88, avatar: 'https://picsum.photos/seed/driver4/100/100' },
-    { id: '005', name: '孙华', plate: '渝B·1C235', status: 'normal', score: 96, avatar: 'https://picsum.photos/seed/driver5/100/100' },
-    { id: '006', name: '周琴', plate: '渝B·1C236', status: 'normal', score: 98, avatar: 'https://picsum.photos/seed/driver6/100/100' },
-    { id: '007', name: '郑博', plate: '渝B·1C237', status: 'mild', score: 85, avatar: 'https://picsum.photos/seed/driver7/100/100' },
-    { id: '008', name: '周杰', plate: '渝B·1C238', status: 'moderate', score: 72, avatar: 'https://picsum.photos/seed/driver8/100/100' },
-  ];
-  
-  // Multiply for more samples
-  const extras = Array.from({ length: 56 }).map((_, i) => ({
-    ...baseDrivers[i % baseDrivers.length],
-    id: (i + 10).toString().padStart(3, '0'),
-    name: ['沈伟', '陈静', '陆涛', '徐波', '朱芳', '何平', '钱多多', '孙悟空', '林黛玉', '贾宝玉'][i % 10] + (i + 1),
-    plate: `沪A·8K${i + 100}`,
-    score: Math.floor(35 + Math.random() * 65),
-    status: (['normal', 'mild', 'moderate', 'severe'][Math.floor(Math.random() * 4)]) as any
-  }));
-  
-  return [...baseDrivers, ...extras];
+const toDriverStatus = (score: number): Driver['status'] => {
+  if (score < 60) return 'severe';
+  if (score < 75) return 'moderate';
+  if (score < 90) return 'mild';
+  return 'normal';
 };
 
-const drivers = ref<Driver[]>(generateDrivers());
+const mapSessionToDriver = (item: any): Driver => {
+  const score = Number(item?.score ?? 100);
+  const driverId = String(item?.driverId || item?.driverUserId || item?.userId || item?.sessionId || '0').replace(/^driver_/, '');
+  return {
+    id: driverId,
+    name: item?.driverName || `驾驶员${driverId}`,
+    plate: item?.vehiclePlate || '未绑定车辆',
+    status: toDriverStatus(score),
+    score,
+    roomId: item?.roomId,
+    note: item?.note || '实时监控中',
+    userId: item?.userId,
+    sessionId: item?.sessionId,
+    startTime: item?.startTime,
+  };
+};
+
+const drivers = ref<Driver[]>([]);
+
+const loadRealtimeSessions = async () => {
+  try {
+    const sessions = await fetchRealtimeSessions();
+    drivers.value = (sessions || []).map(mapSessionToDriver);
+  } catch {
+    drivers.value = [];
+  }
+};
 
 const currentFilter = ref<string>('all');
 const searchText = ref('');
@@ -96,11 +119,16 @@ watch([currentFilter, searchText], () => {
 // --- Tracking State ---
 const isTracking = ref(false);
 const trackedDriver = ref<Driver | null>(null);
+const viewerSession = ref<any>(null);
+const viewerClient = shallowRef<any>(null);
+const viewerRemoteStream = shallowRef<any>(null);
 const score = ref(100);
 const logs = ref<LogEntry[]>([]);
+const realtimeEvents = ref<RealtimeEventItem[]>([]);
 const currentTime = ref(new Date().toLocaleTimeString());
 const currentDetection = ref<string | null>(null);
 const currentStatus = ref<Status>({ level: 'normal', text: '安全驾驶中' });
+const trtcStatus = ref('尚未开始连接房间');
 const isMuted = ref(false);
 const isZoomed = ref(false);
 const hasCameraError = ref(false);
@@ -114,34 +142,230 @@ const getThemeIcon = (name: string) => {
   }
 };
 
-const videoRef = ref<HTMLVideoElement | null>(null);
-const zoomVideoRef = ref<HTMLVideoElement | null>(null);
+const videoRef = ref<HTMLDivElement | null>(null);
+const zoomVideoRef = ref<HTMLDivElement | null>(null);
 const chartRef = ref<HTMLElement | null>(null);
 const gazeHeatmapRef = ref<HTMLElement | null>(null);
 let chartInstance: echarts.ECharts | null = null;
 let gazeHeatmapInstance: echarts.ECharts | null = null;
 let simulationInterval: any = null;
 let clockInterval: any = null;
+let detailInterval: any = null;
+let listInterval: number | undefined;
+// 同一驾驶员返回后再次进入，也要隔离上一次追踪的回调。
+let trackingVersion = 0;
+const spokenRealtimeEventIds = new Set<string>();
 
-const startTracking = (driver: Driver) => {
+const renderRemoteStream = async (target?: HTMLDivElement | null) => {
+  const element = target || (isZoomed.value ? zoomVideoRef.value : videoRef.value);
+  if (!element || !viewerRemoteStream.value) return;
+  const stream = viewerRemoteStream.value;
+  const version = trackingVersion;
+  const stillCurrent = () => version === trackingVersion && stream === viewerRemoteStream.value &&
+    element === (isZoomed.value ? zoomVideoRef.value : videoRef.value);
+  element.innerHTML = '';
+  try {
+    await stream.play(element);
+    if (!stillCurrent()) return;
+    hasCameraError.value = false;
+    trtcStatus.value = '已订阅并开始播放驾驶员实时视频';
+  } catch {
+    if (!stillCurrent()) return;
+    hasCameraError.value = true;
+    trtcStatus.value = '已订阅驾驶员视频，播放失败，请检查浏览器播放权限';
+  }
+};
+
+const attachRemoteStream = async (version: number) => {
+  if (!viewerSession.value?.session) {
+    trtcStatus.value = '未获取到可用的观看会话';
+    currentStatus.value = { level: 'warn', text: '当前未获取到可用的实时监控会话' };
+    return;
+  }
+  const { sdkAppId, userId, userSig, roomId } = viewerSession.value.session;
+  if (!sdkAppId || !userId || !userSig || !roomId) {
+    hasCameraError.value = true;
+    trtcStatus.value = '未配置 TRTC，仅同步驾驶状态和违规记录';
+    return;
+  }
+  try {
+    const client = TRTC.createClient({
+      mode: 'live',
+      autoSubscribe: false,
+      sdkAppId: Number(sdkAppId),
+      userId,
+      userSig,
+    });
+    viewerClient.value = client;
+
+    client.on('peer-join', (event: any) => {
+      if (version !== trackingVersion) return;
+      trtcStatus.value = `驾驶员已进入房间：${event?.userId || 'unknown'}`;
+    });
+    client.on('peer-leave', (event: any) => {
+      if (version !== trackingVersion) return;
+      trtcStatus.value = `驾驶员已结束行程：${event?.userId || 'unknown'}`;
+      hasCameraError.value = true;
+      viewerRemoteStream.value = null;
+    });
+    client.on('stream-added', async (event: any) => {
+      if (version !== trackingVersion) return;
+      const remoteStream = event.stream;
+      trtcStatus.value = `检测到驾驶员实时流：${remoteStream?.getUserId?.() || 'unknown'}`;
+      try {
+        await client.subscribe(remoteStream);
+      } catch (error: any) {
+        if (version !== trackingVersion) return;
+        hasCameraError.value = true;
+        trtcStatus.value = `订阅驾驶员视频失败：${error?.message || 'unknown error'}`;
+      }
+    });
+    client.on('stream-subscribed', async (event: any) => {
+      if (version !== trackingVersion) return;
+      const remoteStream = event.stream;
+      viewerRemoteStream.value = remoteStream;
+      const element = isZoomed.value ? zoomVideoRef.value : videoRef.value;
+      if (element) {
+        await renderRemoteStream(element);
+      } else {
+        trtcStatus.value = '已订阅远端流，但视频容器尚未就绪';
+      }
+    });
+    client.on('stream-removed', () => {
+      if (version !== trackingVersion) return;
+      viewerRemoteStream.value = null;
+      hasCameraError.value = true;
+      trtcStatus.value = '驾驶员实时视频流已移除';
+    });
+    client.on('error', (error: any) => {
+      if (version !== trackingVersion) return;
+      trtcStatus.value = `TRTC错误：${error?.message || error?.toString?.() || 'unknown error'}`;
+    });
+
+    await client.join({ roomId: Number(roomId), role: 'audience' });
+    if (version !== trackingVersion) {
+      await leaveViewer(client);
+      return;
+    }
+    if (!viewerRemoteStream.value && !hasCameraError.value) trtcStatus.value = '已加入房间 ' + roomId + '，等待驾驶员视频流';
+  } catch (error: any) {
+    if (version !== trackingVersion) return;
+    hasCameraError.value = true;
+    trtcStatus.value = `管理端加入房间失败：${error?.message || error?.toString?.() || 'unknown error'}`;
+  }
+};
+
+const refreshRealtimeDetail = async (driverId: number, version: number) => {
+  const detail = await fetchRealtimeDetail(driverId);
+  if (version !== trackingVersion) return;
+  const session = viewerSession.value?.session;
+  viewerSession.value = session ? { ...detail, session } : detail;
+  score.value = detail.safetyScore ?? 100;
+  updateTrackingDetail(detail);
+  announceRealtimeEvents(realtimeEvents.value);
+};
+
+const startTracking = async (driver: Driver) => {
+  const version = ++trackingVersion;
+  spokenRealtimeEventIds.clear();
   trackedDriver.value = driver;
   isTracking.value = true;
   score.value = driver.score;
   logs.value = [];
+  realtimeEvents.value = [];
+  currentDetection.value = null;
+  hasCameraError.value = false;
+  isZoomed.value = false;
   currentStatus.value = { level: 'normal', text: '正在建立连接...' };
+  trtcStatus.value = '正在拉取观看会话...';
+  viewerSession.value = null;
+
+  try {
+    const [detail, viewer] = await Promise.all([
+      fetchRealtimeDetail(Number(driver.id)),
+      fetchRealtimeViewerSession(Number(driver.id)),
+    ]);
+    if (version !== trackingVersion) return;
+    viewerSession.value = { ...detail, session: viewer };
+    score.value = detail.safetyScore ?? 100;
+    updateTrackingDetail(detail);
+
+    trtcStatus.value = '正在加入 TRTC 房间...';
+    await nextTick();
+    if (version !== trackingVersion) return;
+    await attachRemoteStream(version);
+    await nextTick();
+    if (version !== trackingVersion) return;
+    if (detailInterval) clearInterval(detailInterval);
+    detailInterval = setInterval(() => {
+      if (version !== trackingVersion) return;
+      void refreshRealtimeDetail(Number(driver.id), version).catch((error: any) => {
+        if (version !== trackingVersion) return;
+        if (viewerRemoteStream.value) {
+          currentStatus.value = { level: 'warn', text: '实时视频仍在播放，监控详情同步稍后重试' };
+          trtcStatus.value = `实时详情同步失败：${error?.message || error?.toString?.() || 'unknown error'}`;
+          return;
+        }
+        currentStatus.value = { level: 'warn', text: '驾驶员已结束行程' };
+        trtcStatus.value = `驾驶员已结束行程：${error?.message || error?.toString?.() || '会话已关闭'}`;
+      });
+    }, 5000);
+  } catch (error: any) {
+    if (version !== trackingVersion) return;
+    currentStatus.value = { level: 'warn', text: '当前未获取到可用的实时监控会话' };
+    trtcStatus.value = `拉取实时监控详情失败：${error?.message || error?.toString?.() || '会话已关闭'}`;
+  }
   
   nextTick(() => {
-    startCamera();
+    if (version !== trackingVersion) return;
     initChart();
     initHeatmap();
-    startSimulation();
   });
 };
 
+function updateTrackingDetail(detail: DriverRealtimeDetail) {
+  if (trackedDriver.value) {
+    trackedDriver.value.score = score.value;
+    trackedDriver.value.status = toDriverStatus(score.value);
+  }
+  currentStatus.value = { level: detail.currentAlertType ? 'warn' : 'normal', text: detail.currentStatus || '安全驾驶中' };
+  currentDetection.value = detail.currentAlertType;
+  realtimeEvents.value = (detail.recentEvents || []).map((item) => ({
+    id: String(item.violationId),
+    time: item.time,
+    level: item.level,
+    label: item.label,
+    description: item.description,
+    confidence: item.confidence,
+  }));
+  logs.value = realtimeEvents.value.map((item) => ({
+    id: item.id,
+    time: item.time,
+    type: item.level === 'high' || item.level === 'critical' ? 'danger' : 'warn',
+    msg: item.description || item.label,
+  }));
+}
+
+async function leaveViewer(client: any) {
+  try {
+    await client?.leave?.();
+  } catch {
+    // 切换时旧房间可能已断开。
+  }
+}
+
 const stopTracking = () => {
+  trackingVersion++;
+  currentDetection.value = null;
+  spokenRealtimeEventIds.clear();
   if (globalSelectedDriver) globalSelectedDriver.value = null;
   isTracking.value = false;
+  viewerSession.value = null;
+  if (detailInterval) clearInterval(detailInterval);
+  void leaveViewer(viewerClient.value);
+  viewerClient.value = null;
   stopCamera();
+  viewerRemoteStream.value = null;
   if (simulationInterval) clearInterval(simulationInterval);
   if (chartInstance) chartInstance.dispose();
   if (gazeHeatmapInstance) gazeHeatmapInstance.dispose();
@@ -157,35 +381,36 @@ watch(globalSelectedDriver, (newDriver) => {
 
 // --- Voice Alert ---
 const speak = (text: string) => {
-  if (isMuted.value) return;
+  if (isMuted.value || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'zh-CN';
   window.speechSynthesis.speak(utterance);
 };
 
-// --- Camera Logic ---
-const startCamera = async () => {
-  hasCameraError.value = false;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    hasCameraError.value = true;
-    return;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    if (videoRef.value) {
-      videoRef.value.srcObject = stream;
-      try { await videoRef.value.play(); } catch (e) {}
-    }
-  } catch (err) {
-    console.error("Camera access denied", err);
-    hasCameraError.value = true;
+const announceRealtimeEvents = (events: RealtimeEventItem[]) => {
+  const latestNewEvent = [...events].reverse().find((event) => {
+    if (!event?.id || spokenRealtimeEventIds.has(event.id)) return false;
+    spokenRealtimeEventIds.add(event.id);
+    return true;
+  });
+  if (!latestNewEvent) return;
+  const message = latestNewEvent.description || latestNewEvent.label;
+  if (message) {
+    speak(`告警：${message}`);
   }
 };
 
+// --- Viewer Logic ---
 const stopCamera = () => {
-  if (videoRef.value && videoRef.value.srcObject instanceof MediaStream) {
-    videoRef.value.srcObject.getTracks().forEach(track => track.stop());
-    videoRef.value.srcObject = null;
+  try {
+    viewerRemoteStream.value?.stop?.();
+  } catch (_) {}
+  if (videoRef.value) {
+    videoRef.value.innerHTML = '';
+  }
+  if (zoomVideoRef.value) {
+    zoomVideoRef.value.innerHTML = '';
   }
 };
 
@@ -415,21 +640,24 @@ onMounted(() => {
     clockTime.value = now.toLocaleTimeString();
     currentTime.value = `${currentDate.value} ${clockTime.value}`; 
   }, 1000);
+  void loadRealtimeSessions();
+  listInterval = window.setInterval(() => {
+    if (!isTracking.value && !document.hidden) void loadRealtimeSessions();
+  }, 5000);
   window.addEventListener('resize', () => chartInstance?.resize());
 });
 onUnmounted(() => {
   clearInterval(clockInterval);
-  if (simulationInterval) clearInterval(simulationInterval);
-  stopCamera();
-  if (chartInstance) chartInstance.dispose();
+  window.clearInterval(listInterval);
+  stopTracking();
 });
 
-const handleZoom = () => {
-  isZoomed.value = true;
+const handleZoom = (zoom = true) => {
+  const version = trackingVersion;
+  isZoomed.value = zoom;
   nextTick(() => {
-    if (zoomVideoRef.value && videoRef.value?.srcObject) {
-      zoomVideoRef.value.srcObject = videoRef.value.srcObject;
-    }
+    if (version !== trackingVersion) return;
+    void renderRemoteStream();
   });
 };
 
@@ -481,7 +709,7 @@ const toggleNativeFullscreen = () => {
             <div class="flex items-center gap-8 mb-6">
                 <!-- Avatar -->
                 <div :class="['w-20 h-20 border p-1 rounded-2xl overflow-hidden transition-all group-hover:rotate-3 shadow-xl shrink-0', themeClasses.border]">
-                    <img :src="driver.avatar" alt="Driver" class="w-full h-full object-cover grayscale opacity-60 group-hover:grayscale-0 transition-all duration-700" />
+                    <div class="grid h-full w-full place-items-center rounded-xl bg-blue-600 text-xl font-bold text-white">{{ driver.name.slice(0, 1) }}</div>
                 </div>
                 
                 <div class="flex-1 flex items-center justify-between gap-6">
@@ -517,6 +745,7 @@ const toggleNativeFullscreen = () => {
                   <History :size="14" /> 行为调档
                 </button>
             </div>
+            <div class="mt-4 text-[10px] font-mono opacity-50 uppercase tracking-[0.18em]">{{ driver.note || '当前无实时会话' }}</div>
           </div>
        </div>
 
@@ -626,6 +855,11 @@ const toggleNativeFullscreen = () => {
               </div>
             </div>
 
+            <div class="mx-4 mt-4 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4">
+              <div class="text-[9px] font-mono uppercase tracking-[0.2em] text-blue-300">TRTC 连接状态</div>
+              <div class="mt-2 text-[11px] font-bold leading-relaxed text-white break-all">{{ trtcStatus }}</div>
+            </div>
+
             <div class="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar pb-16">
               <TransitionGroup name="list">
                 <div v-for="log in logs" :key="log.id" class="p-3 bg-white/5 rounded-2xl border border-white/10 group hover:bg-white/15 transition-all">
@@ -645,12 +879,9 @@ const toggleNativeFullscreen = () => {
             </div>
             
             <div class="p-4 bg-white/5 border-t border-white/5">
-              <button 
-                @click="manualTrigger"
-                class="w-full py-3 bg-blue-500/10 hover:bg-blue-500/20 rounded-2xl text-[10px] text-blue-400 font-black uppercase transition-all flex items-center justify-center gap-2 border border-blue-500/20 shadow-lg"
-              >
-                <Zap class="w-3.5 h-3.5" /> 性能诊断测试
-              </button>
+              <div class="w-full py-3 rounded-2xl text-[10px] text-slate-400 font-black uppercase text-center border border-white/10 bg-white/5">
+                当前仅展示实时接口返回的数据
+              </div>
             </div>
           </div>
         </div>
@@ -667,18 +898,17 @@ const toggleNativeFullscreen = () => {
           >
             <!-- Video Layers -->
             <div class="absolute inset-0">
-              <video v-show="!hasCameraError" ref="videoRef" autoPlay playsInline muted class="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-[1.02]" />
+              <div v-show="!hasCameraError" ref="videoRef" class="w-full h-full bg-black object-cover transition-transform duration-1000 group-hover:scale-[1.02]"></div>
               
               <!-- Camera Error Fallback -->
               <div v-if="hasCameraError" class="w-full h-full bg-slate-900 flex flex-col items-center justify-center relative overflow-hidden">
-                <div class="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] pointer-events-none"></div>
                 <div class="relative z-10 flex flex-col items-center gap-6 animate-pulse">
                   <div class="w-24 h-24 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center shadow-[0_0_30px_rgba(239,68,68,0.2)]">
                     <CameraOff class="w-10 h-10 text-red-500" />
                   </div>
                   <div class="text-center">
                     <p class="text-xs font-black text-red-500 uppercase tracking-[0.4em]">Signal Lost</p>
-                    <p class="text-[10px] text-slate-500 mt-2 font-mono uppercase tracking-widest px-8">AI监控需要摄像头权限</p>
+                    <p class="text-[10px] text-slate-500 mt-2 font-mono uppercase tracking-widest px-8">{{ trtcStatus }}</p>
                   </div>
                 </div>
                 <!-- Scanning lines for effect -->
@@ -709,7 +939,7 @@ const toggleNativeFullscreen = () => {
                     <span class="text-[9px] text-red-500 font-black tracking-[0.2em] mb-1">违规事件监测</span>
                     <h2 class="text-3xl font-black tracking-tighter text-red-500 mb-3">{{ currentDetection }}</h2>
                     <div class="w-full pt-2 border-t border-red-500/20 flex items-center justify-between">
-                      <span class="text-[10px] text-red-500/70 font-bold tracking-widest">置信程度: 94%</span>
+                      <span class="text-[10px] text-red-500/70 font-bold tracking-widest">置信程度: {{ realtimeEvents[0]?.confidence != null ? `${realtimeEvents[0].confidence}%` : '--' }}</span>
                       <div class="flex gap-1">
                          <div v-for="i in 4" :key="i" class="w-1.5 h-3 bg-red-500/40 rounded-sm" />
                       </div>
@@ -717,7 +947,7 @@ const toggleNativeFullscreen = () => {
                   </div>
                 </Transition>
                 
-                <button @click="handleZoom" class="w-14 h-14 flex items-center justify-center bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl hover:bg-white/15 transition-all group pointer-events-auto">
+                <button @click="handleZoom()" class="w-14 h-14 flex items-center justify-center bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl hover:bg-white/15 transition-all group pointer-events-auto">
                    <Maximize2 :size="24" class="text-slate-400 group-hover:text-white" />
                 </button>
               </div>
@@ -729,14 +959,14 @@ const toggleNativeFullscreen = () => {
             <div class="flex items-center gap-8">
               <div class="flex items-center gap-3">
                 <div class="w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_8px_#3b82f6]" />
-                <span :class="['text-[9px] font-mono uppercase tracking-[0.1em]', themeClasses.text]">置信度</span>
-                <span class="text-[11px] font-mono font-black text-blue-400 ml-1">94.2%</span>
+                <span :class="['text-[9px] font-mono uppercase tracking-[0.1em]', themeClasses.text]">最新置信度</span>
+                <span class="text-[11px] font-mono font-black text-blue-400 ml-1">{{ realtimeEvents[0]?.confidence != null ? `${realtimeEvents[0].confidence}%` : '--' }}</span>
               </div>
             </div>
             <div class="flex items-center gap-8">
-               <span class="text-[9px] font-mono text-slate-500 uppercase tracking-widest">真延迟: <span class="text-emerald-500 font-bold">0.84MS</span></span>
+               <span class="text-[9px] font-mono text-slate-500 uppercase tracking-widest">TRTC: <span class="text-blue-400 font-bold">{{ viewerSession?.session?.roomId || '--' }}</span></span>
                <div class="h-3 w-px bg-white/10" />
-               <span class="text-[9px] font-mono text-slate-500 uppercase tracking-widest">帧率: <span class="text-slate-300 font-bold">60 帧/秒</span></span>
+               <span class="text-[9px] font-mono text-slate-500 uppercase tracking-widest">会话ID: <span class="text-slate-300 font-bold">{{ trackedDriver?.sessionId || '--' }}</span></span>
             </div>
           </div>
         </div>
@@ -832,13 +1062,13 @@ const toggleNativeFullscreen = () => {
 
       <!-- Enhanced Zoom Modal -->
       <Transition name="fade">
-        <div v-if="isZoomed" class="fixed inset-0 z-[200] bg-[#020617]/98 backdrop-blur-3xl flex items-center justify-center p-12" @click="isZoomed = false">
+        <div v-if="isZoomed" class="fixed inset-0 z-[200] bg-[#020617]/98 backdrop-blur-3xl flex items-center justify-center p-12" @click="handleZoom(false)">
           <button class="absolute top-10 right-10 w-14 h-14 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-2xl text-white/40 border border-white/10 transition-all z-50">
             <X class="w-6 h-6" />
           </button>
           
           <div class="zoom-container w-full max-w-7xl aspect-video bg-black rounded-[3rem] overflow-hidden border border-white/10 shadow-[0_0_100px_rgba(0,0,0,0.8)] relative" @click.stop>
-            <video ref="zoomVideoRef" autoPlay playsInline muted class="w-full h-full object-contain" />
+            <div ref="zoomVideoRef" class="w-full h-full bg-black object-contain"></div>
             
             <!-- Fulscreen HUD Overlays (Persistent violation detection) -->
             <div class="absolute inset-x-12 bottom-12 flex justify-between items-end pointer-events-none z-40">

@@ -1,0 +1,20 @@
+{
+  "python": "3.12.14",
+  "numpy": "1.26.4",
+  "platform": [
+    "Windows",
+    "10.0.26300",
+    "AMD64"
+  ],
+  "sha256": {
+    "adapters/fatigue/fatigue_engine.py": "4530ceddea397f04b7595ace64fdcc1cc601bf4f2565e14c5b023543d5d54cbb",
+    "adapters/detection/yolo_detector.py": "ac258d82651fe4804a7163c9588c8901213048eb60c8af975e354db6bb268b1c",
+    "core/rules.py": "896030de146735eda04f2169adf9073586ec951e42f8203a8bb610d337db09d1",
+    "core/durations.py": "ee6b2a255e369752b33c8a64705bb4bc3c4e6bfbc061b1a59db66d84258f3a7a",
+    "services/pipeline_service.py": "dd65d7db78024bb31fe7e642f94c15a864cf2602e11b763a4ea80b0f15e9c81c",
+    "adapters/emotion/emotion_adapter.py": "b4473b1947d2e52e3380a383a4f845ba51c4fd10606a75a0b322a810ada4e4d4",
+    "adapters/fatigue/fatigue_adapter.py": "68603df7f456f6b19a4c9536988325422fd9024bf9f1e167d593039a003a6b6b"
+  },
+  "passed": 44,
+  "total": 44
+}

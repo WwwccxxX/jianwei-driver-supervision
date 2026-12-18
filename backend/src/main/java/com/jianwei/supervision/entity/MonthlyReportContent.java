@@ -14,7 +14,7 @@ public class MonthlyReportContent {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long reportId;
-    private String reportJson;
+    private String reportMarkdown;
     private String pdfUrl;
     private Integer deleted;
     private LocalDateTime createTime;

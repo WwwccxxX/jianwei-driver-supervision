@@ -1,0 +1,26 @@
+<view class="container">
+  <view class="hero-head">
+    <view class="hero-title">公告中心</view>
+    <view class="hero-sub">点击公告查看完整详情</view>
+  </view>
+
+  <view class="notice-card" wx:for="{{list}}" wx:key="id" data-item="{{item}}" bindtap="openDetail">
+    <view class="notice-top">
+      <view class="notice-title">{{item.title}}</view>
+      <view class="notice-status">{{item.unread ? '未读' : '已读'}}</view>
+    </view>
+    <view class="notice-meta">发布时间 {{item.publishTime}}</view>
+    <view class="notice-content">{{item.content}}</view>
+  </view>
+
+  <view class="modal-mask" wx:if="{{selected}}" bindtap="closeDetail"></view>
+  <view class="modal-panel" wx:if="{{selected}}">
+    <view class="modal-title">{{selected.title}}</view>
+    <view class="modal-meta">发布时间 {{selected.publishTime}}</view>
+    <view class="modal-content">{{selected.content}}</view>
+    <view class="detail-row"><text>发布部门</text><text>平台运营中心</text></view>
+    <view class="detail-row"><text>公告类型</text><text>安全提醒</text></view>
+    <view class="detail-row"><text>阅读范围</text><text>全部驾驶员</text></view>
+    <button class="close-btn" bindtap="closeDetail">关闭</button>
+  </view>
+</view>

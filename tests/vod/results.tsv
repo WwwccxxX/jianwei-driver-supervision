@@ -1,0 +1,14 @@
+ID	Scenario	Result
+C01	room 12 excludes 123 and a prior trip, even when earlier in response	PASS
+C02	Shanghai trip converted to UTC and room query restricted	PASS
+C03	no unrelated first-video fallback	PASS
+C04	exact file ID can be later in the result	PASS
+C05	missing explicit file cannot redirect to another room result	PASS
+C06	different IDs equally plausible in one room and trip are ambiguous	PASS
+C07	inclusive trip start, exclusive end	PASS
+C08	bad and missing timestamps ignored	PASS
+C09	blank URL ignored	PASS
+C10	partial search result rejected	PASS
+C11	no room or incomplete bounds prevent search	PASS
+C12	cloud error returns no media	PASS
+C13	disabled VOD skips all lookups	PASS

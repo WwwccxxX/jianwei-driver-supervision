@@ -6,11 +6,12 @@ import {
   Eye, Shield, Zap, Globe, Cpu, BarChart3,
   Activity, Smile, AlertTriangle, Phone,
   FileText, Users, Clock, CheckCircle2,
-  ArrowRight
+  ArrowRight, CircleCheckBig, CircleX
 } from 'lucide-vue-next';
-import { sendAdminApplyVerifyCode, submitAdminApply } from '../api/auth';
+import { authErrorMessage, sendAdminApplyVerifyCode, submitAdminApply } from '../api/auth';
 
 const router = useRouter();
+const landingVideo = import.meta.env.JW_HAS_LANDING_VIDEO ? '/videos/LandingVideo.mp4' : undefined;
 const isScrolled = ref(false);
 const isNavVisible = ref(true);
 const activeTag = ref('正常驾驶');
@@ -28,6 +29,7 @@ const verifyCodeCountdown = ref(0);
 const applyError = ref('');
 const applySuccess = ref('');
 const suggestedUsername = ref('');
+const emailTouched = ref(false);
 
 const navLinks = [
   { name: '首页', href: '#top' },
@@ -105,20 +107,33 @@ const startVerifyCodeCountdown = () => {
   }, 1000);
 };
 
+const isValidEmail = (email: string) => /^(?!\.)(?!.*\.\.)([A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*)@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(email);
+
+const emailValue = () => applyForm.value.email.trim().toLowerCase();
+const isEmailFilled = () => emailValue().length > 0;
+const isEmailValid = () => isValidEmail(emailValue());
+const emailHasFeedback = () => emailTouched.value || isEmailFilled();
+
 const handleSendVerifyCode = async () => {
   applyError.value = '';
   applySuccess.value = '';
-  if (!applyForm.value.email.trim()) {
+  emailTouched.value = true;
+  const email = emailValue();
+  if (!email) {
     applyError.value = '请先填写邮箱';
+    return;
+  }
+  if (!isValidEmail(email)) {
+    applyError.value = '请输入正确的邮箱地址';
     return;
   }
   sendingVerifyCode.value = true;
   try {
-    const response = await sendAdminApplyVerifyCode({ email: applyForm.value.email.trim() });
+    const response = await sendAdminApplyVerifyCode({ email });
     applySuccess.value = response.message || '验证码已发送，请注意查收邮箱';
     startVerifyCodeCountdown();
   } catch (error: any) {
-    applyError.value = error?.response?.data?.message || '验证码发送失败，请稍后重试';
+    applyError.value = authErrorMessage(error, '验证码发送失败，请稍后重试');
   } finally {
     sendingVerifyCode.value = false;
   }
@@ -128,8 +143,14 @@ const handleApplySubmit = async () => {
   applyError.value = '';
   applySuccess.value = '';
   suggestedUsername.value = '';
-  if (!applyForm.value.contactName || !applyForm.value.email || !applyForm.value.purpose) {
+  emailTouched.value = true;
+  const email = emailValue();
+  if (!applyForm.value.contactName || !email || !applyForm.value.purpose) {
     applyError.value = '请填写姓名、邮箱和需求说明';
+    return;
+  }
+  if (!isValidEmail(email)) {
+    applyError.value = '请输入正确的邮箱地址';
     return;
   }
   if (!applyForm.value.verifyCode.trim()) {
@@ -141,7 +162,7 @@ const handleApplySubmit = async () => {
     const result = await submitAdminApply({
       contactName: applyForm.value.contactName.trim(),
       companyName: applyForm.value.companyName.trim(),
-      email: applyForm.value.email.trim(),
+      email,
       password: applyForm.value.password.trim() || undefined,
       verifyCode: applyForm.value.verifyCode.trim() || undefined,
       purpose: applyForm.value.purpose.trim(),
@@ -149,8 +170,9 @@ const handleApplySubmit = async () => {
     applySuccess.value = result.message;
     suggestedUsername.value = result.suggestedUsername;
     applyForm.value = { contactName: '', companyName: '', email: '', password: '', verifyCode: '', purpose: '' };
+    emailTouched.value = false;
   } catch (error: any) {
-    applyError.value = error?.response?.data?.message || '申请提交失败，请稍后重试';
+    applyError.value = authErrorMessage(error, '申请提交失败，请稍后重试');
   } finally {
     applySubmitting.value = false;
   }
@@ -175,17 +197,14 @@ const features = [
   <div class="relative min-h-screen bg-black">
     <!-- Video Background -->
     <div class="fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-none">
-      <video
+      <video poster="/picture/login.jpg"
         autoPlay
         loop
         muted
         playsInline
         class="w-full h-full object-cover opacity-50"
       >
-        <source 
-          src="/videos/LandingVideo.mp4"
-          type="video/mp4" 
-        />
+        <source v-if="landingVideo" :src="landingVideo" type="video/mp4" />
       </video>
       <div class="absolute inset-0 bg-black/40"></div>
     </div>
@@ -300,8 +319,8 @@ const features = [
               class="grid grid-cols-1 lg:grid-cols-3 gap-10 items-stretch"
             >
               <div class="lg:col-span-2 relative rounded-[2.5rem] overflow-hidden border border-white/10 bg-black/60 shadow-2xl group">
-                <video autoPlay loop muted playsInline class="w-full h-full object-cover opacity-70 group-hover:opacity-90 transition-opacity duration-1000">
-                  <source src=" /videos/LandingVideo.mp4" type="video/mp4" />
+                <video poster="/picture/login.jpg" autoPlay loop muted playsInline class="w-full h-full object-cover opacity-70 group-hover:opacity-90 transition-opacity duration-1000">
+                  <source v-if="landingVideo" :src="landingVideo" type="video/mp4" />
                 </video>
                 
                 <div class="absolute inset-0 p-10 flex flex-col justify-between pointer-events-none">
@@ -521,12 +540,23 @@ const features = [
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div class="space-y-2">
                     <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">联系方式</label>
-                    <input
-                      v-model="applyForm.email"
-                      type="email"
-                      placeholder="邮箱"
-                      class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3.5 text-sm focus:outline-none focus:border-white/30 transition-colors placeholder:opacity-20"
-                    />
+                    <div class="relative">
+                      <input
+                        v-model="applyForm.email"
+                        type="email"
+                        placeholder="邮箱"
+                        class="w-full bg-white/[0.03] rounded-xl pl-5 pr-12 py-3.5 text-sm focus:outline-none transition-colors placeholder:opacity-20"
+                        :class="emailHasFeedback() ? (isEmailValid() ? 'border border-emerald-400/40 focus:border-emerald-300/60' : 'border border-red-400/40 focus:border-red-300/60') : 'border border-white/10 focus:border-white/30'"
+                        @blur="emailTouched = true"
+                        @input="emailTouched = true"
+                      />
+                      <div class="absolute right-4 top-1/2 -translate-y-1/2">
+                        <CircleCheckBig v-if="emailHasFeedback() && isEmailValid()" :size="18" class="text-emerald-400" />
+                        <CircleX v-else-if="emailHasFeedback() && !isEmailValid()" :size="18" class="text-red-400" />
+                      </div>
+                    </div>
+                    <p v-if="emailHasFeedback() && !isEmailValid()" class="text-[11px] text-red-300 ml-1">请输入正确的邮箱地址</p>
+                    <p v-else-if="emailHasFeedback() && isEmailValid()" class="text-[11px] text-emerald-300 ml-1">邮箱格式正确</p>
                   </div>
                   <div class="space-y-2">
                     <label class="text-[10px] uppercase tracking-[0.3em] opacity-40 font-bold ml-1">自定义密码</label>
@@ -598,11 +628,11 @@ const features = [
             <div class="flex flex-col md:flex-row gap-8 md:gap-16 items-center">
               <div class="flex flex-col items-center md:items-start gap-1">
                 <p class="text-[9px] uppercase tracking-widest opacity-20 font-bold">EMAIL</p>
-                <p class="text-sm text-muted-foreground hover:text-white transition-colors">wwwctxt_37@163.com</p>
+                <p class="text-sm text-muted-foreground hover:text-white transition-colors">contact@example.invalid</p>
               </div>
               <div class="flex flex-col items-center md:items-start gap-1">
                 <p class="text-[9px] uppercase tracking-widest opacity-20 font-bold">PHONE</p>
-                <p class="text-sm text-muted-foreground hover:text-white transition-colors">+86 185 2824 1647</p>
+                <p class="text-sm text-muted-foreground hover:text-white transition-colors">演示环境</p>
               </div>
             </div>
           </div>

@@ -17,13 +17,12 @@ public class MonthlyReport {
     private Long driverId;
     private String reportMonth;
     private String reportTitle;
-    private String reportSummary;
     private BigDecimal avgSessionScore;
     private Integer totalViolations;
-    private Integer generateStatus;
-    private Integer pushStatus;
-    private LocalDateTime generateTime;
-    private LocalDateTime pushTime;
+    private String reportMarkdown;
+    private String pdfUrl;
+    private Integer readStatus;
+    private LocalDateTime readTime;
     private Integer deleted;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;

@@ -1,0 +1,38 @@
+{
+  "pages": [
+    "pages/login/index",
+    "pages/home/index",
+    "pages/announcements/index",
+    "pages/monitor-web/index",
+    "pages/monitor/index",
+    "pages/trips/index",
+    "pages/violations/index",
+    "pages/reports/index",
+    "pages/report-detail/index",
+    "pages/profile/index",
+    "pages/playback/index"
+  ],
+  "window": {
+    "backgroundColor": "#F6F8FC",
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#F6F6F4",
+    "navigationBarTitleText": "",
+    "navigationBarTextStyle": "black"
+  },
+  "tabBar": {
+    "color": "#8B8F97",
+    "selectedColor": "#1F2937",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "首页" },
+      { "pagePath": "pages/trips/index", "text": "行程" },
+      { "pagePath": "pages/violations/index", "text": "违规" },
+      { "pagePath": "pages/reports/index", "text": "报告" },
+      { "pagePath": "pages/profile/index", "text": "我的" }
+    ]
+  },
+  "sitemapLocation": "sitemap.json",
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents"
+}

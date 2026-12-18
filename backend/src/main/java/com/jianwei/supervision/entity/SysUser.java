@@ -30,6 +30,8 @@ public class SysUser {
 
     private Integer status;
 
+    private Integer isOnline;
+
     private LocalDateTime lastLoginTime;
 
     private String lastLoginIp;

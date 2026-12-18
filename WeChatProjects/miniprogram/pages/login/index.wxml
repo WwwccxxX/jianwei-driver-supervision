@@ -1,0 +1,13 @@
+<view class="container login-page">
+  <view class="hero-shell">
+    <view class="brand-mark">见微</view>
+    <view class="brand-desc">见微知著 安行千里</view>
+  </view>
+  <view class="card login-card">
+    <view class="section-title">驾驶员登录</view>
+    <view class="hint">请输入驾驶员登录名和本地设置的密码</view>
+    <input class="input" placeholder="用户名或邮箱" value="{{employeeId}}" bindinput="onEmployeeInput" />
+    <input class="input" password placeholder="密码" value="{{password}}" bindinput="onPasswordInput" />
+    <button class="primary-btn" loading="{{loading}}" bindtap="onLogin">进入系统</button>
+  </view>
+</view>

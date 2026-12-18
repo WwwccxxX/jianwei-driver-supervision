@@ -24,8 +24,8 @@ const subTabsMap: Record<string, any[]> = {
     { id: 'manage', label: '发布管理' },
   ],
   news: [
-    { id: 'smart-feed', label: '行业精选' },
-    { id: 'ai-consultant', label: '安全智库' },
+    { id: 'smart-feed', label: 'AI 新闻推送' },
+    { id: 'ai-consultant', label: '智能问答助手' },
   ]
 };
 

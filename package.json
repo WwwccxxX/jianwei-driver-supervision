@@ -1,13 +1,13 @@
 {
-  "name": "react-example",
+  "name": "jianwei-course",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "vite",
+    "dev:https": "vite --mode https",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist",
     "lint": "vue-tsc --noEmit"
   },
   "dependencies": {
@@ -19,9 +19,13 @@
     "dotenv": "^17.2.3",
     "echarts": "^6.0.0",
     "express": "^4.21.2",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
+    "jszip": "^3.10.1",
     "lucide-vue-next": "^1.0.0",
     "marked": "^18.0.2",
     "motion": "^12.23.24",
+    "trtc-js-sdk": "^4.15.22",
     "vite": "^6.2.0",
     "vue": "^3.5.32",
     "vue-markdown-render": "^2.3.0",

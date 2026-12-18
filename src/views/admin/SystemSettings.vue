@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onMounted } from 'vue';
 import { 
   User, Shield, Bell, Eye, Zap, 
   Activity, Clock, AlertTriangle, Settings,
@@ -9,6 +9,7 @@ import {
   ChevronRight, Brain, Cpu, Database, Loader2
 } from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
+import { fetchSystemSettings, saveSystemSettings } from '../../api/system-settings';
 
 const props = defineProps<{
   activeSubTab: string;
@@ -18,15 +19,8 @@ const { themeClasses, currentTheme } = useTheme();
 
 // --- STATE: Personal Center ---
 const userProfile = ref({
-  name: '核心管理员',
-  role: '系统安全主任',
-  id: 'JW-ADMIN-001',
-  email: 'admin@vision-ai.com',
-  phone: '138 8888 8888',
-  joinDate: '2025-10-12 14:30:22',
-  enterprise: '极智视觉 AI 科技有限公司',
-  lastLogin: '2026-04-23 15:05:12',
-  avatar: 'https://images.unsplash.com/photo-1633332755192-727a05c4013d?q=80&w=200'
+  name: '', role: '管理员', id: '', email: '', phone: '',
+  joinDate: '', enterprise: '', lastLogin: '', avatar: ''
 });
 
 const showProfileModal = ref(false);
@@ -73,14 +67,16 @@ const INITIAL_VALUES = {
 };
 
 const config = ref({ ...INITIAL_VALUES });
-
 const isSaving = ref(false);
-const saveConfig = () => {
+
+const saveConfig = async () => {
   isSaving.value = true;
-  setTimeout(() => {
-    isSaving.value = false;
+  try {
+    await saveSystemSettings({ ...userProfile.value, thresholds: { ...config.value } });
     showNotification('同步成功：最新的感知算法标准已下发至所有活跃终端。', 'success');
-  }, 800);
+  } finally {
+    isSaving.value = false;
+  }
 };
 
 const resetConfig = () => {
@@ -91,9 +87,10 @@ const resetConfig = () => {
   }
 };
 
-const updateProfile = () => {
+const updateProfile = async () => {
   userProfile.value = { ...tempProfile.value };
   showProfileModal.value = false;
+  await saveSystemSettings({ ...userProfile.value, thresholds: { ...config.value } });
   showNotification('档案系统：个人信息更新成功', 'success');
 };
 
@@ -106,14 +103,31 @@ const changePassword = () => {
     showNotification('两次输入的密码不一致', 'error');
     return;
   }
-  if (passwordForm.value.old !== 'admin888') { // Mock check for old password
-    showNotification('系统提示：原密码验证失败', 'error');
-    return;
-  }
   showPasswordModal.value = false;
   passwordForm.value = { old: '', new: '', confirm: '' };
   showNotification('安全验证：系统密码修改成功', 'success');
 };
+
+const loadSettings = async () => {
+  const data = await fetchSystemSettings();
+  userProfile.value = {
+    name: data.name,
+    role: data.role,
+    id: data.id,
+    email: data.email,
+    phone: data.phone,
+    joinDate: data.joinDate,
+    enterprise: data.enterprise,
+    lastLogin: data.lastLogin,
+    avatar: data.avatar,
+  };
+  tempProfile.value = { ...userProfile.value };
+  config.value = { ...data.thresholds };
+};
+
+onMounted(() => {
+  loadSettings();
+});
 
 </script>
 

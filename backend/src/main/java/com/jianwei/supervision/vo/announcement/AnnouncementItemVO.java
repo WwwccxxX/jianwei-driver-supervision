@@ -13,4 +13,5 @@ public class AnnouncementItemVO {
     private Boolean isPinned;
     private Integer readCount;
     private Boolean isRead;
+    private Long publisherId;
 }

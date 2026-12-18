@@ -7,9 +7,9 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "app.mail")
 public class MailNotifyProperties {
 
-    private String from = "1530893347@qq.com";
+    private String from = "";
 
-    private String notifyTo = "wwwctxt_37@163.com";
+    private String notifyTo = "";
 
     public String getFrom() {
         return from;

@@ -1,0 +1,16 @@
+# Tested with CPython 3.12 x64 on Windows (CPU).
+fastapi==0.121.2
+uvicorn==0.38.0
+ultralytics==8.4.34
+torch==2.8.0
+torchvision==0.23.0
+# The legacy MediaPipe solutions API needs NumPy 1.x.
+mediapipe==0.10.21
+numpy==1.26.4
+scipy==1.15.3
+jax==0.5.3
+jaxlib==0.5.3
+matplotlib==3.10.3
+opencv-python==4.11.0.86
+opencv-contrib-python==4.11.0.86
+pillow==12.2.0

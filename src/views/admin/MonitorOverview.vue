@@ -26,25 +26,26 @@ const monitorMetrics = [
 ];
 
 const latestAnnouncements = [
-  { id: 1, title: '智慧物流系统 3.0 版本正式上线', type: 'update', date: '04-21', isPinned: true },
-  { id: 2, title: '五一假期驾驶安全作业指导特别提醒', type: 'urgent', date: '04-20', isPinned: true },
+  { id: 1, title: '车辆例检流程更新，轮胎与制动系统拍照需补充留档', type: 'internal', date: '05-29', isPinned: true },
+  { id: 2, title: '夜间班次疲劳驾驶复核任务已下发至责任管理员', type: 'alert', date: '05-29', isPinned: true },
+  { id: 3, title: '演示账号 负责车辆台账与例检进度，请于今日 18:00 前完成核查', type: 'notice', date: '05-29', isPinned: false },
 ];
 
 const highRiskDriver = {
-  name: '王建国',
-  id: 'ID-012',
+  name: '演示驾驶员',
+  id: 'demo_driver',
   reason: '严重疲劳',
   value: '98%',
   image: 'https://picsum.photos/seed/risk/100/100'
 };
 
 const violationEvents = [
-  { id: 1, driver: '李强', behavior: '超速行驶 (85km/h)', level: '严重', time: '10:32:15', levelColor: 'bg-red-500' },
-  { id: 2, driver: '张伟', behavior: '频繁变道', level: '中度', time: '10:30:10', levelColor: 'bg-orange-500' },
-  { id: 3, driver: '王建国', behavior: '疑似疲劳自我接管', level: '严重', time: '10:28:45', levelColor: 'bg-red-500' },
-  { id: 4, driver: '赵敏', behavior: '接打电话', level: '轻度', time: '10:25:20', levelColor: 'bg-amber-500' },
-  { id: 5, driver: '孙华', behavior: '未系安全带', level: '轻度', time: '10:22:12', levelColor: 'bg-amber-500' },
-  { id: 6, driver: '周琴', behavior: '急转弯', level: '中度', time: '10:15:30', levelColor: 'bg-orange-500' },
+  { id: 1, driver: '示例驾驶员1', behavior: '超速行驶 (85km/h)', level: '严重', time: '10:32:15', levelColor: 'bg-red-500' },
+  { id: 2, driver: '示例驾驶员2', behavior: '频繁变道', level: '中度', time: '10:30:10', levelColor: 'bg-orange-500' },
+  { id: 3, driver: '示例驾驶员3', behavior: '疑似疲劳自我接管', level: '严重', time: '10:28:45', levelColor: 'bg-red-500' },
+  { id: 4, driver: '示例驾驶员4', behavior: '接打电话', level: '轻度', time: '10:25:20', levelColor: 'bg-amber-500' },
+  { id: 5, driver: '示例驾驶员5', behavior: '未系安全带', level: '轻度', time: '10:22:12', levelColor: 'bg-amber-500' },
+  { id: 6, driver: '示例驾驶员6', behavior: '急转弯', level: '中度', time: '10:15:30', levelColor: 'bg-orange-500' },
 ];
 
 const driverStatusLevels = [
@@ -221,7 +222,7 @@ const locateDriver = (driver: string) => {
                 <img :src="highRiskDriver.image" alt="Risk" class="w-full h-full object-cover grayscale opacity-80" />
              </div>
           </div>
-          <div class="flex items-end justify-between relative z-10 mt-6">
+          <div class="flex items-end justify-between relative z-10 mt-3">
             <div class="flex flex-col">
                <span :class="['text-4xl font-black italic tracking-tighter leading-none text-red-500 transition-transform group-hover:scale-105 duration-500']">{{ highRiskDriver.name }}</span>
                <span class="text-[10px] font-mono opacity-40 mt-1 uppercase tracking-widest">{{ highRiskDriver.reason }}</span>

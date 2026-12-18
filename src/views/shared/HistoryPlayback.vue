@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, watch, inject } from 'vue';
 import { useRoute } from 'vue-router';
-import { 
+import { fetchAdminHistoryPlayback, fetchAdminHistoryPlaybackDetail, fetchDriverTrips } from '../../api/driver';
+import {
   History, Search, Filter, Calendar, Clock, AlertCircle, 
   ChevronRight, Play, Pause, SkipBack, SkipForward,
   Maximize2, Download, Share2, FileDown, Eye,
@@ -21,7 +22,9 @@ const props = defineProps<{
 
 const route = useRoute();
 const isDriver = computed(() => route.path.startsWith('/driver'));
-const currentDriverName = '王建国';
+const isAdmin = computed(() => route.path.startsWith('/admin'));
+const currentDriverName = ref('');
+const fallbackThumbnail = '/picture/login.jpg';
 
 const emit = defineEmits(['update:activeSubTab']);
 const { themeClasses, currentTheme, themes } = useTheme();
@@ -29,6 +32,7 @@ const { themeClasses, currentTheme, themes } = useTheme();
 // --- Types ---
 interface DrivingRecord {
   id: string;
+  sessionId?: string | number;
   driver: string;
   plate: string;
   startTime: string;
@@ -39,6 +43,10 @@ interface DrivingRecord {
   violationCount: number;
   thumbnail: string;
   route: string;
+  videoUrl?: string;
+  vodMatched?: boolean;
+  vodSource?: string;
+  logs?: LogEntry[];
 }
 
 interface LogEntry {
@@ -46,31 +54,70 @@ interface LogEntry {
   time: string;
   type: 'danger' | 'warn' | 'info';
   msg: string;
+  startOffsetSeconds?: number | null;
+  endOffsetSeconds?: number | null;
 }
 
-// --- Mock Data: Records ---
-const records = ref<DrivingRecord[]>(
-  Array.from({ length: 30 }).map((_, i) => ({
-    id: `TRIP-20260421-${(100+i)}`,
-    driver: isDriver.value ? currentDriverName : ['李强', '张伟', '王建国', '赵敏', '孙华', '周琴'][i % 6],
-    plate: `沪A·8K${i + 100}`,
-    startTime: `2026-04-21 ${(8 + (i % 4)).toString().padStart(2, '0')}:00:00`,
-    endTime: `2026-04-21 ${(9 + (i % 4)).toString().padStart(2, '0')}:30:15`,
-    duration: '01:30:15',
-    distance: `${(15 + Math.random() * 50).toFixed(1)}km`,
-    avgScore: i % 7 === 0 ? Math.floor(45 + Math.random() * 25) : Math.floor(82 + Math.random() * 18), // Ensure some low scores for Risk Records
-    violationCount: i % 7 === 0 ? Math.floor(3 + Math.random() * 5) : Math.floor(Math.random() * 2),
-    thumbnail: `https://picsum.photos/seed/trip${i}/640/360`,
-    route: i % 2 === 0 ? '物流配送 A 线' : '长途运输 B 线',
-  }))
-);
+// --- Records ---
+const formatDuration = (durationSeconds?: number | null) => {
+  const total = Math.max(0, Number(durationSeconds || 0));
+  const hours = Math.floor(total / 3600).toString().padStart(2, '0');
+  const minutes = Math.floor((total % 3600) / 60).toString().padStart(2, '0');
+  const seconds = Math.floor(total % 60).toString().padStart(2, '0');
+  return `${hours}:${minutes}:${seconds}`;
+};
+
+const createMockRecords = () => Array.from({ length: 30 }).map((_, i) => ({
+  id: `TRIP-20260421-${100 + i}`,
+  driver: '示例驾驶员' + (1 + i % 6),
+  plate: 'DEMO-CAR-' + i,
+  startTime: `2026-04-21 ${(8 + (i % 4)).toString().padStart(2, '0')}:00:00`,
+  endTime: `2026-04-21 ${(9 + (i % 4)).toString().padStart(2, '0')}:30:15`,
+  duration: '01:30:15',
+  distance: `${(15 + Math.random() * 50).toFixed(1)}km`,
+  avgScore: i % 7 === 0 ? Math.floor(45 + Math.random() * 25) : Math.floor(82 + Math.random() * 18),
+  violationCount: i % 7 === 0 ? Math.floor(3 + Math.random() * 5) : Math.floor(Math.random() * 2),
+  thumbnail: fallbackThumbnail,
+  route: i % 2 === 0 ? '物流配送 A 线' : '长途运输 B 线',
+}));
+
+const mapTripToRecord = (item: any): DrivingRecord => ({
+  // 展示和检索使用业务行程号，回放详情接口仍使用数据库中的行程主键。
+  id: item?.tripId ? String(item.tripId) : `TRIP-${item?.id ?? Date.now()}`,
+  sessionId: item?.id,
+  driver: item?.driverName || currentDriverName.value || '驾驶员',
+  plate: item?.vehiclePlate || item?.plate || '未绑定车辆',
+  startTime: item?.startTime || '-',
+  endTime: item?.endTime || '-',
+  duration: item?.duration || formatDuration(item?.videoDurationSeconds),
+  distance: '—',
+  avgScore: Number(item?.avgScore ?? item?.tripScore ?? item?.score ?? 100),
+  violationCount: Number(item?.violationCount || item?.violations || 0),
+  thumbnail: fallbackThumbnail,
+  route: item?.summary || '历史行程回放',
+  videoUrl: item?.videoUrl || item?.playbackUrl || undefined,
+  vodMatched: Boolean(item?.vodMatched),
+  vodSource: item?.vodSource || undefined,
+  logs: Array.isArray(item?.logs)
+    ? item.logs.map((log: any, index: number) => ({
+        id: String(log?.id || `log-${index}`),
+        time: typeof log?.startOffsetSeconds === 'number' ? formatDuration(log.startOffsetSeconds) : String(log?.time || '00:00:00').split(' ').pop() || '00:00:00',
+        type: log?.type === 'danger' || log?.type === 'warn' ? log.type : 'info',
+        msg: log?.msg || '异常驾驶行为',
+        startOffsetSeconds: typeof log?.startOffsetSeconds === 'number' ? log.startOffsetSeconds : null,
+        endOffsetSeconds: typeof log?.endOffsetSeconds === 'number' ? log.endOffsetSeconds : null,
+      }))
+    : [],
+});
+
+const records = ref<DrivingRecord[]>(isDriver.value || isAdmin.value ? [] : createMockRecords());
 
 // --- State ---
 const searchText = ref('');
 const searchPlate = ref('');
 const filterDriver = ref('all');
 const searchDangerLevel = ref('all');
-const searchDate = ref('2026-04-21');
+const searchDate = ref('');
 const searchStartTime = ref('00:00');
 const searchEndTime = ref('23:59');
 const isPlayingMode = ref(false);
@@ -91,8 +138,28 @@ const currentDetection = ref<string | null>(null);
 const isFullscreen = ref(false);
 const isZoomed = ref(false);
 
-const toggleFullscreen = () => {
+const playbackVideoRef = ref<HTMLVideoElement | null>(null);
+const zoomVideoRef = ref<HTMLVideoElement | null>(null);
+const videoDurationSeconds = ref(0);
+const currentVideoSeconds = ref(0);
+const currentWallClockSeconds = ref(0);
+
+const getActiveVideo = () => zoomVideoRef.value || playbackVideoRef.value;
+
+const toggleFullscreen = async () => {
+  const currentTime = getActiveVideo()?.currentTime || 0;
+  const wasPlaying = Boolean(getActiveVideo() && !getActiveVideo()!.paused);
   isZoomed.value = !isZoomed.value;
+  await nextTick();
+  const nextVideo = getActiveVideo();
+  if (nextVideo) {
+    nextVideo.currentTime = currentTime;
+    nextVideo.playbackRate = playbackSpeed.value;
+    nextVideo.muted = isMuted.value;
+    if (wasPlaying) {
+      await nextVideo.play().catch(() => undefined);
+    }
+  }
 };
 
 const speak = (text: string) => {
@@ -102,26 +169,20 @@ const speak = (text: string) => {
   window.speechSynthesis.speak(utterance);
 };
 
-const currentPlaybackTime = computed(() => {
-  if (!activeRecord.value) return '00:00:00';
-  const startTimeStr = activeRecord.value.startTime.split(' ')[1]; // "08:00:00"
-  const [h, m, s] = startTimeStr.split(':').map(Number);
-  
-  // Total seconds from start of day
-  const startSeconds = h * 3600 + m * 60 + s;
-  
-  // Progress is 0-100. Let's assume duration is roughly the total seconds we want to represent?
-  // Record duration is like "01:30:15".
-  const durationParts = activeRecord.value.duration.split(':').map(Number);
-  const totalDurationSeconds = durationParts[0] * 3600 + durationParts[1] * 60 + durationParts[2];
-  
-  const currentTotalSeconds = startSeconds + (progress.value / 100) * totalDurationSeconds;
-  
-  const nowH = Math.floor(currentTotalSeconds / 3600) % 24;
-  const nowM = Math.floor((currentTotalSeconds % 3600) / 60);
-  const nowS = Math.floor(currentTotalSeconds % 60);
-  
-  return `${nowH.toString().padStart(2, '0')}:${nowM.toString().padStart(2, '0')}:${nowS.toString().padStart(2, '0')}`;
+const parseClockToSeconds = (clock?: string) => {
+  if (!clock) return 0;
+  const [h = '0', m = '0', s = '0'] = clock.split(':');
+  return Number(h || 0) * 3600 + Number(m || 0) * 60 + Number(s || 0);
+};
+
+const currentPlaybackTime = computed(() => formatDuration(currentWallClockSeconds.value));
+
+const currentVideoTime = computed(() => formatDuration(currentVideoSeconds.value));
+const currentVideoDuration = computed(() => {
+  if (videoDurationSeconds.value > 0) {
+    return formatDuration(Math.floor(videoDurationSeconds.value));
+  }
+  return activeRecord.value?.duration || '00:00:00';
 });
 
 const currentStatus = ref({ level: 'normal', text: '安全驾驶中' });
@@ -140,8 +201,7 @@ const riskRecords = computed(() => {
 // --- Filtering ---
 const filteredRecords = computed(() => {
   return records.value.filter(r => {
-    // If driver role, strictly filter by their name first
-    if (isDriver.value && r.driver !== currentDriverName) return false;
+    if (isDriver.value && currentDriverName.value && r.driver !== currentDriverName.value) return false;
 
     const matchText = !searchText.value || r.driver.includes(searchText.value) || r.id.includes(searchText.value);
     const matchPlate = !searchPlate.value || r.plate.includes(searchPlate.value);
@@ -176,75 +236,108 @@ const paginatedRecords = computed(() => {
   return filteredRecords.value.slice(start, start + pageSize.value);
 });
 
-// --- Methods ---
-// --- Simulation Logic during Playback ---
-let playbackTimer: any = null;
-watch(isPlaying, (playing) => {
-  if (playing) {
-    playbackTimer = setInterval(() => {
-      if (progress.value >= 100) {
-        isPlaying.value = false;
-        clearInterval(playbackTimer);
-        return;
-      }
-      
-      const totalSecondsForRecord = (activeRecord.value?.duration.split(':').map(Number) || [0,0,0]).reduce((acc, v, i) => acc + v * Math.pow(60, 2-i), 0);
-      
-      // We want to advance by 1 real-world second (or proportional and modified by playbackSpeed)
-      // 100ms interval, so 1/10th of a second elapsed in real time.
-      const elapsedSeconds = (0.1 * playbackSpeed.value);
-      const progressStep = (elapsedSeconds / totalSecondsForRecord) * 100;
-      
-      progress.value += progressStep;
-
-      // Logic to trigger voice alerts and detection UI based on progress
-      const currentSecondsIntoRecord = (progress.value / 100) * totalSecondsForRecord;
-
-      logs.value.forEach(log => {
-        const [h, m, s] = log.time.split(':').map(Number);
-        const logSeconds = h * 3600 + m * 60 + s;
-        
-        // If we are close to the log event time (within 1 second)
-        if (Math.abs(currentSecondsIntoRecord - logSeconds) < 0.5) {
-           if (log.type === 'danger' || log.type === 'warn') {
-              if (currentDetection.value !== log.msg) {
-                currentDetection.value = log.msg;
-                currentStatus.value = { level: log.type === 'danger' ? 'high' : 'warn', text: log.msg };
-                speak(`历史告警：检测到${log.msg}`);
-                // Clear detection after 3 seconds
-                setTimeout(() => {
-                  if (currentDetection.value === log.msg) {
-                    currentDetection.value = null;
-                    currentStatus.value = { level: 'normal', text: '安全驾驶中' };
-                  }
-                }, 3000);
-              }
-           }
-        }
-      });
-    }, 100);
-  } else {
-    if (playbackTimer) clearInterval(playbackTimer);
+const syncPlaybackProgress = () => {
+  const video = getActiveVideo();
+  if (!video || !Number.isFinite(video.duration) || video.duration <= 0) {
+    progress.value = 0;
+    videoDurationSeconds.value = 0;
+    currentVideoSeconds.value = 0;
+    currentWallClockSeconds.value = activeRecord.value ? parseClockToSeconds(activeRecord.value.startTime.split(' ')[1] || '00:00:00') : 0;
+    return;
   }
+  const currentSeconds = Math.floor(video.currentTime || 0);
+  currentVideoSeconds.value = currentSeconds;
+  currentWallClockSeconds.value = (activeRecord.value ? parseClockToSeconds(activeRecord.value.startTime.split(' ')[1] || '00:00:00') : 0) + currentSeconds;
+  videoDurationSeconds.value = video.duration;
+  progress.value = (video.currentTime / video.duration) * 100;
+};
+
+const handleVideoLoadedMetadata = () => {
+  syncPlaybackProgress();
+};
+
+const handleVideoTimeUpdate = () => {
+  syncPlaybackProgress();
+  const video = playbackVideoRef.value || zoomVideoRef.value;
+  const currentSecondsIntoRecord = video ? video.currentTime : 0;
+
+  logs.value.forEach(log => {
+    const logSeconds = typeof log.startOffsetSeconds === 'number'
+      ? log.startOffsetSeconds
+      : log.time.split(':').map(Number).reduce((acc, v, i) => acc + v * Math.pow(60, 2 - i), 0);
+
+    if (Math.abs(currentSecondsIntoRecord - logSeconds) < 0.5 && (log.type === 'danger' || log.type === 'warn')) {
+      if (currentDetection.value !== log.msg) {
+        currentDetection.value = log.msg;
+        currentStatus.value = { level: log.type === 'danger' ? 'high' : 'warn', text: log.msg };
+        speak(`历史告警：检测到${log.msg}`);
+        setTimeout(() => {
+          if (currentDetection.value === log.msg) {
+            currentDetection.value = null;
+            currentStatus.value = { level: 'normal', text: '安全驾驶中' };
+          }
+        }, 3000);
+      }
+    }
+  });
+};
+
+const handleVideoPlay = () => {
+  isPlaying.value = true;
+};
+
+const handleVideoPause = () => {
+  isPlaying.value = false;
+};
+
+const seekToProgress = (nextProgress: number) => {
+  const video = playbackVideoRef.value || zoomVideoRef.value;
+  progress.value = Math.max(0, Math.min(100, nextProgress));
+  if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+  video.currentTime = (progress.value / 100) * video.duration;
+};
+
+const handleProgressBarClick = (event: MouseEvent) => {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const nextProgress = ((event.clientX - rect.left) / rect.width) * 100;
+  seekToProgress(nextProgress);
+};
+
+watch(playbackSpeed, (speed) => {
+  const video = playbackVideoRef.value || zoomVideoRef.value;
+  if (video) video.playbackRate = speed;
 });
 
-onUnmounted(() => {
-  if (playbackTimer) clearInterval(playbackTimer);
+watch(isMuted, (muted) => {
+  const video = playbackVideoRef.value || zoomVideoRef.value;
+  if (video) video.muted = muted;
 });
 
-const startPlayback = (record: DrivingRecord) => {
+const startPlayback = async (record: DrivingRecord) => {
   activeRecord.value = record;
   isPlayingMode.value = true;
   isPlaying.value = false;
   progress.value = 0;
-  
-  // Mock some logs for this record
-  logs.value = [
-    { id: '1', time: '00:00:15', type: 'info', msg: '行驶开始：发动机启动' },
-    { id: '2', time: '00:00:30', type: 'info', msg: '路线偏好：导航已同步' },
-    { id: '3', time: '00:00:45', type: 'warn', msg: '分心驾驶：疑似抽烟' },
-    { id: '4', time: '00:01:12', type: 'danger', msg: '疲劳驾驶：检测到严重闭眼' },
-  ] as LogEntry[];
+  currentVideoSeconds.value = 0;
+  currentWallClockSeconds.value = parseClockToSeconds(record.startTime.split(' ')[1] || '00:00:00');
+  currentDetection.value = null;
+  currentStatus.value = { level: 'normal', text: '安全驾驶中' };
+  logs.value = Array.isArray(record.logs) ? record.logs : [];
+
+  if (isAdmin.value && !record.videoUrl) {
+    try {
+      const detail = await fetchAdminHistoryPlaybackDetail(record.sessionId ?? record.id);
+      const hydratedRecord = mapTripToRecord(detail);
+      activeRecord.value = hydratedRecord;
+      logs.value = Array.isArray(hydratedRecord.logs) ? hydratedRecord.logs : [];
+      const targetIndex = records.value.findIndex((item) => item.id === record.id);
+      if (targetIndex >= 0) {
+        records.value.splice(targetIndex, 1, hydratedRecord);
+      }
+    } catch {
+      // keep list data when detail fetch fails
+    }
+  }
 
   nextTick(() => {
     // Other initializations if needed
@@ -254,8 +347,41 @@ const startPlayback = (record: DrivingRecord) => {
 const stopPlayback = () => {
   isPlayingMode.value = false;
   activeRecord.value = null;
+  logs.value = [];
+  currentDetection.value = null;
   if (chartInstance) chartInstance.dispose();
   if (heatmapInstance) heatmapInstance.dispose();
+};
+
+const hasPlaybackVideo = computed(() => Boolean(activeRecord.value?.videoUrl));
+
+const togglePlay = async () => {
+  const video = getActiveVideo();
+  if (!hasPlaybackVideo.value || !video) return;
+  if (video.paused) {
+    await video.play();
+  } else {
+    video.pause();
+  }
+};
+
+const resetPlayback = () => {
+  currentDetection.value = null;
+  currentStatus.value = { level: 'normal', text: '安全驾驶中' };
+  const video = getActiveVideo();
+  if (video) {
+    video.pause();
+    video.currentTime = 0;
+  }
+  progress.value = 0;
+  currentVideoSeconds.value = 0;
+  currentWallClockSeconds.value = activeRecord.value ? parseClockToSeconds(activeRecord.value.startTime.split(' ')[1] || '00:00:00') : 0;
+  isPlaying.value = false;
+};
+
+const downloadVideo = () => {
+  if (!activeRecord.value?.videoUrl) return;
+  window.open(activeRecord.value.videoUrl, '_blank', 'noopener,noreferrer');
 };
 
 // --- ECharts Logic ---
@@ -346,8 +472,8 @@ const initDashboardCharts = async () => {
       if (leaderboardChartInstance) leaderboardChartInstance.dispose();
       leaderboardChartInstance = echarts.init(leaderboardChartRef.value);
       
-      const scoreDrivers = ['李强', '孙华', '赵敏', '王建国', '张伟'].reverse();
-      const violationDrivers = ['周琴', '孙华', '王建国', '李强', '张伟'].reverse();
+      const scoreDrivers = ['示例甲','示例乙','示例丙','示例丁','示例戊'].reverse();
+      const violationDrivers = ['示例甲','示例乙','示例丙','示例丁','示例戊'].reverse();
       
       const drivers = leaderboardSort.value === 'score' ? scoreDrivers : violationDrivers;
       const data = leaderboardSort.value === 'score' 
@@ -425,7 +551,37 @@ const initHeatmap = () => {
   });
 };
 
+const loadHistoryRecords = async () => {
+  if (isDriver.value) {
+    try {
+      const trips = await fetchDriverTrips({ date: searchDate.value || undefined, risk: searchDangerLevel.value === 'all' ? undefined : searchDangerLevel.value });
+      const history = Array.isArray(trips?.history) ? trips.history : [];
+      const mappedRecords = history.map(mapTripToRecord);
+      records.value = mappedRecords;
+      currentDriverName.value = mappedRecords[0]?.driver || '';
+    } catch {
+      records.value = [];
+      currentDriverName.value = '';
+    }
+    return;
+  }
+
+  if (isAdmin.value) {
+    try {
+      const history = await fetchAdminHistoryPlayback({ date: searchDate.value || undefined, risk: searchDangerLevel.value === 'all' ? undefined : searchDangerLevel.value });
+      records.value = Array.isArray(history) ? history.map(mapTripToRecord) : [];
+      currentDriverName.value = '';
+    } catch {
+      records.value = [];
+    }
+    return;
+  }
+
+  records.value = createMockRecords();
+};
+
 onMounted(() => {
+  void loadHistoryRecords();
   if (props.activeSubTab === 'playback' && !isPlayingMode.value) {
     initDashboardCharts();
   }
@@ -467,37 +623,25 @@ const totalDurationSeconds = computed(() => {
   return parts[0] * 3600 + parts[1] * 60 + parts[2];
 });
 
-const jumpToLog = (log: LogEntry) => {
-  if (!activeRecord.value) return;
-  const [h, m, s] = log.time.split(':').map(Number);
-  const logSeconds = h * 3600 + m * 60 + s;
-  const total = totalDurationSeconds.value;
-  if (total > 0) {
-    progress.value = (logSeconds / total) * 100;
-    if (!isPlaying.value) isPlaying.value = true;
+const seekToSeconds = async (seconds: number, shouldPlay = false) => {
+  const video = getActiveVideo();
+  if (!video) return;
+  const safeSeconds = Math.max(0, seconds);
+  video.currentTime = safeSeconds;
+  syncPlaybackProgress();
+  if (shouldPlay) {
+    await video.play().catch(() => undefined);
   }
 };
 
-const resetPlayback = () => {
-  progress.value = 0;
-  if (!isPlaying.value) isPlaying.value = true;
-};
-
-const togglePlay = () => isPlaying.value = !isPlaying.value;
-
-const downloadVideo = () => {
+const jumpToLog = async (log: LogEntry) => {
   if (!activeRecord.value) return;
-  // Mock download: trigger a blob download for a dummy file or just log
-  const blob = new Blob(["ARCHIVE_VIDEO_DATA_MOCK"], { type: "video/mp4" });
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `archive_${activeRecord.value.id}.mp4`;
-  document.body.appendChild(a);
-  a.click();
-  window.URL.revokeObjectURL(url);
-  document.body.removeChild(a);
+  const logSeconds = typeof log.startOffsetSeconds === 'number'
+    ? log.startOffsetSeconds
+    : log.time.split(':').map(Number).reduce((acc, v, i) => acc + v * Math.pow(60, 2 - i), 0);
+  await seekToSeconds(logSeconds, true);
 };
+
 
 </script>
 
@@ -672,7 +816,7 @@ const downloadVideo = () => {
       <!-- V. Advanced Search Panel -->
       <div v-if="activeSubTab === 'search'" class="space-y-6">
          <div :class="['p-1.5 rounded-[2.5rem] border shadow-2xl backdrop-blur-3xl transition-all', themeClasses.surface, themeClasses.border]">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                <!-- Main Identity Search -->
                <div :class="['flex items-center gap-3 rounded-[2rem] px-5 py-3 border flex-1 group transition-all', 
                   currentTheme === 'snow' ? 'bg-white border-slate-200 focus-within:ring-4 focus-within:ring-blue-500/10' : 'bg-black/10 border-white/5 focus-within:bg-blue-500/5 focus-within:border-blue-500/20']">
@@ -717,21 +861,21 @@ const downloadVideo = () => {
                   <div class="flex items-center gap-3 px-5 py-2 hover:bg-purple-500/5 rounded-full transition-colors group">
                      <Clock :size="14" class="opacity-30 group-hover:text-purple-400 transition-colors" />
                      <div class="flex items-center gap-1">
-                        <input v-model="searchStartTime" type="time" class="bg-transparent border-none text-[12px] font-black p-0 focus:ring-0 outline-none w-[50px] cursor-pointer" />
+                        <input v-model="searchStartTime" type="time" class="bg-transparent border-none text-[12px] font-black p-0 focus:ring-0 outline-none cursor-pointer" />
                         <span class="text-[10px] opacity-20 font-black">-</span>
-                        <input v-model="searchEndTime" type="time" class="bg-transparent border-none text-[12px] font-black p-0 focus:ring-0 outline-none w-[50px] cursor-pointer" />
+                        <input v-model="searchEndTime" type="time" class="bg-transparent border-none text-[12px] font-black p-0 focus:ring-0 outline-none cursor-pointer" />
                      </div>
                   </div>
                </div>
 
                <!-- Search Execution -->
                <div class="flex items-center gap-1.5 ml-2 pr-1">
-                  <button @click="searchText = ''; searchPlate = ''; searchDangerLevel = 'all'; searchStartTime = '00:00'; searchEndTime = '23:59'; searchDate = '2026-04-21';" 
+                  <button @click="searchText = ''; searchPlate = ''; searchDangerLevel = 'all'; searchStartTime = '00:00'; searchEndTime = '23:59'; searchDate = '';" 
                           :class="['p-3.5 rounded-full border transition-all outline-none focus:ring-0', 
                              currentTheme === 'snow' ? 'bg-slate-50 border-slate-200 text-slate-400 hover:text-blue-600 hover:bg-white hover:border-blue-200' : 'bg-white/5 border border-white/5 text-white/20 hover:bg-white/10 hover:text-white']">
                      <FilterX :size="18" />
                   </button>
-                  <button class="px-8 py-3.5 bg-blue-600 text-white rounded-full font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-blue-600/20 hover:bg-blue-500 transition-all hover:scale-105 active:scale-95 outline-none focus:ring-0 border-none">
+                  <button @click="loadHistoryRecords" class="px-8 py-3.5 bg-blue-600 text-white rounded-full font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-blue-600/20 hover:bg-blue-500 transition-all hover:scale-105 active:scale-95 outline-none focus:ring-0 border-none">
                      检索记录
                   </button>
                </div>
@@ -919,8 +1063,18 @@ const downloadVideo = () => {
            <!-- Left: Big Video Field -->
            <section :class="['flex-1 p-2 rounded-[3.5rem] border border-white/10 relative overflow-hidden bg-black group transition-all duration-700', isFullscreen ? 'fixed inset-0 z-[200] rounded-none m-0 p-0 overflow-hidden' : '']">
               <div class="w-full h-full rounded-[3rem] overflow-hidden relative" :class="{ 'rounded-none shadow-none': isFullscreen }">
-                 <!-- Video/Image Placeholder -->
-                 <img :src="activeRecord?.thumbnail" class="w-full h-full object-cover opacity-60 grayscale group-hover:grayscale-0 transition-all duration-1000" />
+                 <template v-if="hasPlaybackVideo">
+                    <video ref="playbackVideoRef" :src="activeRecord?.videoUrl" class="w-full h-full object-cover" playsinline preload="metadata" :muted="isMuted" @loadedmetadata="handleVideoLoadedMetadata" @timeupdate="handleVideoTimeUpdate" @play="handleVideoPlay" @pause="handleVideoPause" />
+                 </template>
+                 <template v-else>
+                    <img :src="activeRecord?.thumbnail" class="w-full h-full object-cover opacity-60 grayscale group-hover:grayscale-0 transition-all duration-1000" />
+                    <div class="absolute inset-0 flex items-center justify-center z-10">
+                       <div class="px-6 py-4 rounded-2xl bg-black/65 border border-white/10 text-center backdrop-blur-xl">
+                          <p class="text-sm font-bold text-white/90">未匹配到 VOD 回放地址</p>
+                          <p class="mt-2 text-[11px] text-white/50">当前只拿到了历史记录，未拿到可播放视频链接</p>
+                       </div>
+                    </div>
+                 </template>
                  
                  <!-- HUD Overlays -->
                  <div class="absolute inset-0 p-12 pointer-events-none flex flex-col justify-between z-20">
@@ -974,14 +1128,11 @@ const downloadVideo = () => {
 
                       <!-- Progress Slider -->
                       <div class="w-[400px] space-y-2">
-                         <div class="flex justify-between items-center text-[9px] font-mono opacity-40 uppercase tracking-widest">
-                            <span>{{ currentPlaybackTime }}</span>
-                            <span>{{ activeRecord?.duration }}</span>
+                         <div class="flex justify-between items-center text-[9px] font-mono text-white/50 uppercase tracking-widest">
+                            <span>{{ currentVideoTime }}</span>
+                            <span>{{ currentVideoDuration }}</span>
                          </div>
-                         <div @click="(e) => {
-                             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                             progress = ((e.clientX - rect.left) / rect.width) * 100;
-                          }" 
+                         <div @click="handleProgressBarClick" 
                             class="relative h-1.5 bg-white/10 rounded-full cursor-pointer group/progress overflow-visible">
                             <div class="absolute inset-y-0 left-0 bg-blue-500 rounded-full transition-all duration-300" :style="{ width: progress + '%' }"></div>
                             
@@ -1072,7 +1223,12 @@ const downloadVideo = () => {
           </button>
           
           <div class="w-full max-w-7xl aspect-video bg-black rounded-[3rem] overflow-hidden border border-white/10 shadow-[0_0_100px_rgba(0,0,0,0.8)] relative" @click.stop>
-            <img :src="activeRecord?.thumbnail" class="w-full h-full object-contain" />
+            <template v-if="hasPlaybackVideo">
+              <video ref="zoomVideoRef" :src="activeRecord?.videoUrl" class="w-full h-full object-contain" playsinline preload="metadata" :muted="isMuted" @loadedmetadata="handleVideoLoadedMetadata" @timeupdate="handleVideoTimeUpdate" @play="handleVideoPlay" @pause="handleVideoPause" />
+            </template>
+            <template v-else>
+              <img :src="activeRecord?.thumbnail" class="w-full h-full object-contain" />
+            </template>
             
             <div class="absolute inset-x-12 bottom-12 flex flex-col gap-4 pointer-events-none z-40">
                <Transition name="fade">

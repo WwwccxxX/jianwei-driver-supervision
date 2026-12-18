@@ -1,0 +1,32 @@
+<view class="trips-page">
+  <view class="hero-panel">
+    <view class="hero-title">行程记录</view>
+    <view class="hero-sub">可按日期与行程风险筛选</view>
+  </view>
+
+  <view class="filter-bar">
+    <picker mode="date" value="{{searchDate}}" bindchange="onDateChange">
+      <view class="date-picker">{{searchDate || '选择日期'}}</view>
+    </picker>
+    <picker mode="selector" range="{{['全部','安全行程','风险行程']}}" bindchange="onRiskChange">
+      <view class="date-picker">{{riskLabel}}</view>
+    </picker>
+    <view class="clear-filter" wx:if="{{showClear}}" bindtap="clearFilters">×</view>
+  </view>
+
+  <view class="running-card" wx:if="{{activeTrip}}">
+    <view class="running-label">进行中行程</view>
+    <view class="running-id">{{activeTrip.id}}</view>
+    <view class="running-time">{{activeTrip.startTime}}</view>
+  </view>
+
+  <view class="vio-head"><text>行程记录</text><text>回放</text></view>
+  <view class="history-item" wx:for="{{history}}" wx:key="id" data-item="{{item}}" bindtap="openPlayback">
+    <view>
+      <view class="history-id">{{item.id}}</view>
+      <view class="history-time">{{item.startTime}} - {{item.endTime}}</view>
+      <view class="history-meta">{{item.durationText}} · 违规 {{item.violations}} 次 · {{item.score}}分</view>
+    </view>
+    <view class="playback-link">查看回放</view>
+  </view>
+</view>

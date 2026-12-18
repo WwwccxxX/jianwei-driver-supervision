@@ -11,4 +11,5 @@ public class CurrentUserResponse {
     private String phone;
     private Integer role;
     private String avatarUrl;
+    private Boolean isOnline;
 }

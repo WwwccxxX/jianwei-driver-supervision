@@ -1,0 +1,14 @@
+page { background: #f7f9fc; }
+.detail-page { min-height: 100vh; padding: 24rpx; }
+.detail-card { background: #fff; border-radius: 28rpx; padding: 30rpx 28rpx 36rpx; box-shadow: 0 16rpx 40rpx rgba(15,23,42,.06); }
+.detail-head { padding-bottom: 24rpx; border-bottom: 1rpx solid #eef2f7; }
+.detail-type { display: inline-block; padding: 10rpx 18rpx; border-radius: 999rpx; background: #eef4ff; color: #2b6cff; font-size: 20rpx; }
+.detail-title { margin-top: 16rpx; font-size: 38rpx; font-weight: 700; color: #0f172a; line-height: 1.4; }
+.detail-meta { margin-top: 12rpx; color: #64748b; font-size: 22rpx; }
+.detail-score { margin-top: 18rpx; display: flex; align-items: baseline; gap: 10rpx; }
+.score-label { color: #64748b; font-size: 22rpx; }
+.score-value { font-size: 44rpx; font-weight: 700; color: #111827; }
+.detail-content { padding-top: 10rpx; }
+.md-h1 { margin-top: 22rpx; font-size: 34rpx; font-weight: 700; color: #111827; }
+.md-h2 { margin-top: 24rpx; font-size: 28rpx; font-weight: 700; color: #1f2937; }
+.md-p,.md-li { margin-top: 14rpx; color: #475569; font-size: 25rpx; line-height: 1.9; }

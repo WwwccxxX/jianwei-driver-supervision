@@ -19,51 +19,91 @@ public class AnnouncementController {
         this.announcementService = announcementService;
     }
 
+    @GetMapping("/announcements")
+    public ApiResponse<AnnouncementListVO> listAnnouncements(@RequestParam(required = false) String keyword,
+                                                             @RequestParam(required = false) String type,
+                                                             @RequestParam(defaultValue = "1") Long page,
+                                                             @RequestParam(defaultValue = "20") Long pageSize) {
+        return ApiResponse.success(announcementService.listPublicAnnouncements(keyword, type, UserContextHolder.getUserId(), page, pageSize));
+    }
+
+    @GetMapping("/admin/announcements")
+    public ApiResponse<AnnouncementListVO> listManageableAnnouncements(@RequestParam(required = false) String keyword,
+                                                                       @RequestParam(required = false) String type,
+                                                                       @RequestParam(required = false) Integer status,
+                                                                       @RequestParam(defaultValue = "1") Long page,
+                                                                       @RequestParam(defaultValue = "20") Long pageSize) {
+        return ApiResponse.success(announcementService.listManageableAnnouncements(keyword, type, status, UserContextHolder.getUserId(), page, pageSize));
+    }
+
+    @PostMapping("/admin/announcements")
+    public ApiResponse<Object> createAnnouncement(@Valid @RequestBody AnnouncementSaveRequest request) {
+        return ApiResponse.success(java.util.Map.of("id", announcementService.createAnnouncement(request, UserContextHolder.getUserId())));
+    }
+
+    @PutMapping("/admin/announcements/{id}")
+    public ApiResponse<Object> updateAnnouncement(@PathVariable Long id, @Valid @RequestBody AnnouncementSaveRequest request) {
+        announcementService.updateAnnouncement(id, request, UserContextHolder.getUserId());
+        return ApiResponse.success();
+    }
+
+    @DeleteMapping("/admin/announcements/{id}")
+    public ApiResponse<Object> deleteAnnouncement(@PathVariable Long id) {
+        announcementService.deleteAnnouncement(id, UserContextHolder.getUserId());
+        return ApiResponse.success();
+    }
+
+    @PostMapping("/announcements/{id}/read")
+    public ApiResponse<Object> markAnnouncementRead(@PathVariable Long id) {
+        announcementService.markAnnouncementRead(id, UserContextHolder.getUserId());
+        return ApiResponse.success();
+    }
+
     @GetMapping("/notifications")
-    public ApiResponse<AnnouncementListVO> list(@RequestParam(required = false) String keyword,
-                                                @RequestParam(required = false) String type,
-                                                @RequestParam(required = false) Boolean onlyUnread,
-                                                @RequestParam(defaultValue = "1") Long page,
-                                                @RequestParam(defaultValue = "20") Long pageSize) {
-        return ApiResponse.success(announcementService.list(keyword, type, onlyUnread, UserContextHolder.getUserId(), page, pageSize));
+    public ApiResponse<AnnouncementListVO> listNotifications(@RequestParam(required = false) String keyword,
+                                                             @RequestParam(required = false) String type,
+                                                             @RequestParam(required = false) Boolean onlyUnread,
+                                                             @RequestParam(defaultValue = "1") Long page,
+                                                             @RequestParam(defaultValue = "20") Long pageSize) {
+        return ApiResponse.success(announcementService.listNotifications(keyword, type, onlyUnread, UserContextHolder.getUserId(), page, pageSize));
     }
 
     @GetMapping("/notifications/{id}")
-    public ApiResponse<AnnouncementItemVO> detail(@PathVariable Long id) {
-        return ApiResponse.success(announcementService.detail(id, UserContextHolder.getUserId()));
+    public ApiResponse<AnnouncementItemVO> notificationDetail(@PathVariable Long id) {
+        return ApiResponse.success(announcementService.notificationDetail(id, UserContextHolder.getUserId()));
     }
 
     @PostMapping("/notifications/{id}/read")
     public ApiResponse<Object> markRead(@PathVariable Long id) {
-        announcementService.markRead(id, UserContextHolder.getUserId());
+        announcementService.markNotificationRead(id, UserContextHolder.getUserId());
         return ApiResponse.success();
     }
 
     @PostMapping("/notifications/read-all")
     public ApiResponse<Object> markAllRead() {
-        announcementService.markAllRead(UserContextHolder.getUserId());
+        announcementService.markAllNotificationsRead(UserContextHolder.getUserId());
         return ApiResponse.success();
     }
 
     @GetMapping("/notifications/unread-count")
     public ApiResponse<Object> unreadCount() {
-        return ApiResponse.success(java.util.Map.of("unreadCount", announcementService.unreadCount(UserContextHolder.getUserId())));
+        return ApiResponse.success(java.util.Map.of("unreadCount", announcementService.unreadNotificationCount(UserContextHolder.getUserId())));
     }
 
     @PostMapping("/admin/notifications")
-    public ApiResponse<Object> create(@Valid @RequestBody AnnouncementSaveRequest request) {
-        return ApiResponse.success(java.util.Map.of("id", announcementService.create(request)));
+    public ApiResponse<Object> createNotification(@Valid @RequestBody AnnouncementSaveRequest request) {
+        return ApiResponse.success(java.util.Map.of("id", announcementService.createNotification(request, UserContextHolder.getUserId())));
     }
 
     @PutMapping("/admin/notifications/{id}")
-    public ApiResponse<Object> update(@PathVariable Long id, @Valid @RequestBody AnnouncementSaveRequest request) {
-        announcementService.update(id, request);
+    public ApiResponse<Object> updateNotification(@PathVariable Long id, @Valid @RequestBody AnnouncementSaveRequest request) {
+        announcementService.updateNotification(id, request, UserContextHolder.getUserId());
         return ApiResponse.success();
     }
 
     @DeleteMapping("/admin/notifications/{id}")
-    public ApiResponse<Object> delete(@PathVariable Long id) {
-        announcementService.delete(id);
+    public ApiResponse<Object> deleteNotification(@PathVariable Long id) {
+        announcementService.deleteNotification(id, UserContextHolder.getUserId());
         return ApiResponse.success();
     }
 }

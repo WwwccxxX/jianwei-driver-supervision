@@ -1,0 +1,12 @@
+ID	Scenario	Result
+V01	event 135..143 belongs to second segment 120..240, offset 15..23	PASS
+V02	source timestamps differ from event timestamps	PASS
+V03	exact boundary belongs to next segment	PASS
+V04	event crosses segment boundary, return only 2 available seconds	PASS
+V05	gap leaves list link empty, playback and export unavailable	PASS
+V06	duration fills missing event end time	PASS
+V07	unmatched cloud video does not replace a matching local segment	PASS
+V08	bound VOD uses trip origin	PASS
+V09	direct VOD link takes precedence over resolver	PASS
+V10	session playback takes precedence, remains relative to trip start	PASS
+V11	unknown account cannot access playback or export	PASS

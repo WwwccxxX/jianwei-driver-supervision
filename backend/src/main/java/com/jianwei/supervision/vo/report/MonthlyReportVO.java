@@ -6,15 +6,14 @@ import lombok.Data;
 public class MonthlyReportVO {
     private Long id;
     private Long driverId;
+    private String driverName;
+    private String employeeId;
     private String reportMonth;
     private String reportTitle;
-    private String reportSummary;
     private String avgSessionScore;
     private Integer totalViolations;
-    private String reportJson;
+    private String reportMarkdown;
     private String pdfUrl;
-    private Integer generateStatus;
-    private Integer pushStatus;
-    private String generateTime;
-    private String pushTime;
+    private Integer readStatus;
+    private String readTime;
 }

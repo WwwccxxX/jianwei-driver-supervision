@@ -1,0 +1,24 @@
+page { background: #ffffff; }
+.monitor-page { padding: 0 24rpx 24rpx; }
+.camera-stage { margin-top: 18rpx; border: 1rpx solid #e5e7eb; border-radius: 24rpx; overflow: hidden; position: relative; }
+.stage-badge { position: absolute; top: 20rpx; left: 20rpx; z-index: 2; padding: 10rpx 18rpx; border-radius: 999rpx; background: rgba(17,24,39,.72); color: #fff; font-size: 20rpx; }
+.end-inline { position: absolute; top: 20rpx; right: 20rpx; z-index: 2; border-radius: 999rpx; font-size: 20rpx; line-height: 1.2; padding: 10rpx 18rpx; background: rgba(239,68,68,.92); color: #fff; min-height: auto; }
+.camera-area { height: 720rpx; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at center, rgba(59,130,246,.12), rgba(243,244,246,1)); font-size: 32rpx; font-weight: 700; color: #111827; }
+.camera-placeholder { flex-direction: column; gap: 20rpx; }
+.camera-tip { font-size: 22rpx; font-weight: 400; color: #6b7280; }
+.camera-btn { border-radius: 999rpx; border: 0; padding: 0 28rpx; background: #111827; color: #fff; font-size: 24rpx; }
+.score-float { position: absolute; left: 22rpx; bottom: 24rpx; padding: 12rpx 18rpx; border-radius: 999rpx; background: rgba(17,24,39,.72); color: #fff; font-size: 22rpx; }
+.time-float { position: absolute; right: 22rpx; bottom: 24rpx; padding: 12rpx 18rpx; border-radius: 999rpx; background: rgba(17,24,39,.72); color: #fff; font-size: 22rpx; }
+.monitor-tip-card { margin-top: 18rpx; padding: 22rpx 24rpx; border-radius: 24rpx; background: #f8fbff; border: 1rpx solid #dbeafe; }
+.monitor-tip-title { font-size: 24rpx; font-weight: 700; color: #0f172a; }
+.monitor-tip-text { margin-top: 10rpx; color: #64748b; font-size: 22rpx; line-height: 1.7; }
+.record-head { margin-top: 18rpx; display: flex; justify-content: space-between; color: #9ca3af; font-size: 20rpx; }
+.alert-row { display: flex; justify-content: space-between; align-items: center; padding: 24rpx 0; border-bottom: 1rpx solid #e5e7eb; }
+.alert-title { font-size: 26rpx; font-weight: 700; color: #111827; }
+.alert-text { margin-top: 8rpx; color: #6b7280; font-size: 22rpx; }
+.alert-level { color: #b91c1c; font-size: 22rpx; }
+.modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.36); }
+.alert-modal { position: fixed; left: 24rpx; right: 24rpx; bottom: 24rpx; background: #fff; border-radius: 30rpx; padding: 28rpx; }
+.alert-modal-title { font-size: 30rpx; font-weight: 700; color: #111827; }
+.alert-modal-text { margin-top: 12rpx; color: #6b7280; font-size: 22rpx; }
+.close-btn { margin-top: 20rpx; border-radius: 999rpx; background: #111827; color: #fff; }

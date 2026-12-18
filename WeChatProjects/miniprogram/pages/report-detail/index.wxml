@@ -1,0 +1,13 @@
+<view class="detail-page" wx:if="{{report}}">
+  <view class="detail-card">
+    <view class="detail-head">
+      <view class="detail-type">{{report.type}}</view>
+      <view class="detail-title">{{report.id}} 安全报告</view>
+      <view class="detail-meta">{{report.date}} · {{report.status}}</view>
+      <view class="detail-score"><text class="score-label">安全评分</text><text class="score-value">{{report.score}}</text></view>
+    </view>
+    <view class="detail-content">
+      <rich-text nodes="{{reportNodes}}"></rich-text>
+    </view>
+  </view>
+</view>

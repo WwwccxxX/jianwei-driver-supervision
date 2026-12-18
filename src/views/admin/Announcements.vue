@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import Announcements from '../shared/Announcements.vue';
+import AnnouncementBoard from '../shared/AnnouncementBoard.vue';
 defineProps<{ activeSubTab: string }>();
 </script>
 
 <template>
-  <Announcements :active-sub-tab="activeSubTab" />
+  <AnnouncementBoard
+    :active-sub-tab="activeSubTab"
+    :can-manage="true"
+    :can-use-drafts="true"
+    page-title="全部公告"
+    manage-title="管理员公告发布与管理控制台"
+  />
 </template>

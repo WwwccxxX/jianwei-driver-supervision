@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onUnmounted, onMounted } from 'vue';
 import { 
-  User, Users, Search, Filter, Mail, Phone, MapPin, 
+  User, Users, Search, Mail, Phone, MapPin, 
   ShieldCheck, AlertCircle, TrendingUp, TrendingDown,
   Calendar, Award, Briefcase, FileText, ChevronRight,
   MoreVertical, Star, ShieldAlert, CheckCircle2,
@@ -11,7 +11,8 @@ import {
 } from 'lucide-vue-next';
 import * as echarts from 'echarts';
 import { useTheme } from '../../composables/useTheme';
-import { createDriver, deleteDriver as deleteDriverApi, fetchDriverDetail, fetchDrivers, updateDriver, type DriverProfile as ApiDriverProfile } from '../../api/driver';
+import { createDriver, deleteDriver as deleteDriverApi, fetchDriverDetail, fetchDrivers, updateDriver, updateDriverStatus, type DriverProfile as ApiDriverProfile } from '../../api/driver';
+import { fetchMonthlyReports, fetchMonthlyReportDetail } from '../../api/monthly-report';
 
 const props = defineProps<{
   activeSubTab: string;
@@ -22,16 +23,16 @@ const emit = defineEmits(['update:activeSubTab']);
 const { themeClasses, currentTheme } = useTheme();
 
 // --- Types ---
+interface DriverDocument {
+  name: string;
+  uploaded: boolean;
+}
+
 interface DriverViolation {
   id: string;
   time: string;
   type: string;
   riskLevel: '高风险' | '中风险' | '低风险';
-}
-
-interface DriverDocument {
-  name: string;
-  uploaded: boolean;
 }
 
 interface Driver {
@@ -42,48 +43,79 @@ interface Driver {
   phone: string;
   email: string;
   entryDate: string;
+  status: 'active' | 'suspended' | 'on-leave';
+  enabled: boolean;
   isOnline: boolean;
   vehiclePlate: string;
+  score: number;
+  safetyRating: number;
   tags: string[];
   password: string;
   licenseType: string;
+  lastMedicalCheck: string;
   lastLogin: string;
   totalTrips: number;
   totalViolations: number;
   gender: string;
   age: number;
   address: string;
-  safetyProfileStatus: 'ready' | 'processing';
   violations: DriverViolation[];
   docs: DriverDocument[];
   monthlyReports: string[];
 }
 
-// --- Data ---
-const drivers = ref<Driver[]>([]);
+const toStatus = (totalViolations: number): Driver['status'] => {
+  if (totalViolations >= 10) return 'suspended';
+  if (totalViolations >= 6) return 'on-leave';
+  return 'active';
+};
 
-// --- State ---
-const searchText = ref('');
-const licenseFilter = ref('all');
-const currentPage = ref(1);
-const pageSize = ref(10);
-const selectedDriverId = ref<string | null>(null);
-const showDetail = ref(false);
-const activeTab = ref<'info' | 'violations' | 'radar' | 'docs'>('info');
-const selectedMonth = ref<string | null>(null);
-const isEditing = ref(false);
-const isAdding = ref(false);
-const editForm = ref<Partial<Driver>>({});
-const showReportView = ref(false);
-const activeReportMonth = ref('');
-const newDriverDraftId = ref<string | null>(null);
-const listLoading = ref(false);
+const toScore = (totalViolations: number) => Math.max(60, 100 - totalViolations * 4);
+const toSafetyRating = (score: number) => Number(Math.min(5, Math.max(3, score / 20)).toFixed(1));
+const defaultLastMedicalCheck = '2026-03-01';
+const defaultLastLogin = '-';
+
+const defaultDocs: DriverDocument[] = [
+  { name: '身份证正面', uploaded: false },
+  { name: '身份证反面', uploaded: false },
+  { name: '驾驶员正页', uploaded: false },
+  { name: '驾驶员副页', uploaded: false },
+  { name: '健康证明', uploaded: false },
+  { name: '岗位合约', uploaded: false }
+];
 
 const mapDriver = (item: ApiDriverProfile): Driver => ({
-  ...item,
   id: String(item.id),
-  avatar: item.avatar || '',
+  name: item.name,
+  employeeId: item.employeeId,
+  avatar: item.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=placeholder',
+  phone: item.phone,
+  email: item.email,
+  entryDate: item.entryDate,
+  status: item.enabled ? toStatus(item.totalViolations) : 'suspended',
+  enabled: item.enabled,
+  isOnline: item.isOnline,
+  vehiclePlate: item.vehiclePlate,
+  score: toScore(item.totalViolations),
+  safetyRating: toSafetyRating(toScore(item.totalViolations)),
+  tags: item.tags?.length ? item.tags : ['待完善档案'],
+  password: item.password || '',
+  licenseType: item.licenseType,
+  lastMedicalCheck: defaultLastMedicalCheck,
+  lastLogin: item.lastLogin || defaultLastLogin,
+  totalTrips: item.totalTrips,
+  totalViolations: item.totalViolations,
+  gender: item.gender,
+  age: item.age,
+  address: item.address,
+  violations: item.violations ?? [],
+  docs: item.docs?.length ? item.docs : defaultDocs,
+  monthlyReports: item.monthlyReports ?? [],
 });
+
+// --- Data ---
+const drivers = ref<Driver[]>([]);
+const listLoading = ref(false);
 
 const loadDriverList = async () => {
   listLoading.value = true;
@@ -99,6 +131,23 @@ const loadDriverList = async () => {
     listLoading.value = false;
   }
 };
+
+// --- State ---
+const searchText = ref('');
+const licenseFilter = ref('all');
+const currentPage = ref(1);
+const pageSize = ref(10);
+const selectedDriverId = ref<string | null>(null);
+const showDetail = ref(false);
+const activeTab = ref<'info' | 'violations' | 'radar' | 'docs'>('info');
+const selectedMonth = ref<string | null>(null);
+const isEditing = ref(false);
+const isAdding = ref(false);
+const editForm = ref<Partial<Driver>>({});
+const showReportView = ref(false);
+const activeReportMonth = ref('');
+const activeReportDetail = ref<any | null>(null);
+const newDriverDraftId = ref<string | null>(null);
 
 const avatarInput = ref<HTMLInputElement | null>(null);
 const docInput = ref<HTMLInputElement | null>(null);
@@ -133,8 +182,17 @@ const onDocFileChange = (e: Event) => {
   }
 };
 
-const viewMonthlyReport = (month: string) => {
+const viewMonthlyReport = async (month: string) => {
+  if (!selectedDriver.value) return;
+  const reports = await fetchMonthlyReports({ driverId: Number(selectedDriver.value.id), page: 1, pageSize: 100 });
+  const target = (reports.list || []).find((item: any) => item.reportMonth === month);
+  if (!target) {
+    alert('未找到对应月报');
+    return;
+  }
+  const detail = await fetchMonthlyReportDetail(target.id);
   activeReportMonth.value = month;
+  activeReportDetail.value = detail;
   showReportView.value = true;
 };
 
@@ -155,13 +213,48 @@ const selectedDriver = computed(() =>
   drivers.value.find(d => d.id === selectedDriverId.value) || null
 );
 
-const selectedDriverViolations = computed(() => selectedDriver.value?.violations ?? []);
-const hasViolationData = computed(() => selectedDriverViolations.value.length > 0);
-const isSafetyProfileReady = computed(() => selectedDriver.value?.safetyProfileStatus === 'ready');
-const selectedDriverDocs = computed(() => selectedDriver.value?.docs ?? []);
-const uploadedDocCount = computed(() => selectedDriverDocs.value.filter(doc => doc.uploaded).length);
-const selectedDriverMonthlyReports = computed(() => selectedDriver.value?.monthlyReports ?? []);
-const hasMonthlyReports = computed(() => selectedDriverMonthlyReports.value.length > 0);
+const analyticsStats = computed(() => ({
+  total: drivers.value.length,
+  monthlyNew: drivers.value.filter(d => {
+    if (!d.entryDate) return false;
+    const now = new Date();
+    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return String(d.entryDate).startsWith(monthKey);
+  }).length,
+  licenseTypes: new Set(drivers.value.map(d => d.licenseType).filter(Boolean)).size,
+  activeRate: drivers.value.length ? ((drivers.value.filter(d => d.isOnline).length / drivers.value.length) * 100).toFixed(1) : '0.0',
+}));
+
+const genderSeries = computed(() => ({
+  total: drivers.value.map((_, idx) => idx + 1),
+  male: drivers.value.reduce<number[]>((acc, driver) => {
+    const last = acc.length ? acc[acc.length - 1] : 0;
+    acc.push(last + (driver.gender === '男' ? 1 : 0));
+    return acc;
+  }, []),
+  female: drivers.value.reduce<number[]>((acc, driver) => {
+    const last = acc.length ? acc[acc.length - 1] : 0;
+    acc.push(last + (driver.gender === '女' ? 1 : 0));
+    return acc;
+  }, []),
+}));
+
+const licensePieData = computed(() => {
+  const bucket = new Map<string, number>();
+  drivers.value.forEach((driver) => {
+    bucket.set(driver.licenseType || '未知', (bucket.get(driver.licenseType || '未知') || 0) + 1);
+  });
+  return Array.from(bucket.entries()).map(([name, value]) => ({ name, value }));
+});
+
+const safetyTrendData = computed(() => {
+  const list = [...drivers.value].sort((a, b) => (a.entryDate || '').localeCompare(b.entryDate || ''));
+  return {
+    years: list.map((item) => String(item.entryDate || '-').slice(0, 4) || '-'),
+    violations: list.map((item) => item.totalViolations),
+    scores: list.map((item) => item.score),
+  };
+});
 
 const filteredDrivers = computed(() => drivers.value);
 
@@ -184,12 +277,21 @@ const openDetail = async (id: string) => {
   const detail = await fetchDriverDetail(Number(id));
   const mapped = mapDriver(detail);
   const index = drivers.value.findIndex(d => d.id === id);
-  if (index !== -1) drivers.value[index] = mapped;
+  if (index !== -1) {
+    drivers.value[index] = mapped;
+  }
   selectedDriverId.value = id;
   showDetail.value = true;
   activeTab.value = 'info';
   isEditing.value = false;
   isAdding.value = false;
+};
+
+const closeDetail = () => {
+  showReportView.value = false;
+  activeReportDetail.value = null;
+  selectedMonth.value = null;
+  showDetail.value = false;
 };
 
 const startEditing = () => {
@@ -209,27 +311,24 @@ const startAdding = () => {
     phone: '',
     email: '',
     entryDate: new Date().toISOString().split('T')[0],
+    status: 'active',
+    enabled: true,
     isOnline: false,
     vehiclePlate: '',
+    score: 100,
+    safetyRating: 5.0,
     tags: ['待审核'],
-    password: 'pwd' + Math.floor(Math.random() * 10000),
+    password: Array.from(crypto.getRandomValues(new Uint8Array(10)), n => n.toString(16).padStart(2, '0')).join(''),
     licenseType: 'C1',
+    lastMedicalCheck: '-',
     lastLogin: '-',
     totalTrips: 0,
     totalViolations: 0,
     gender: '男',
     age: 20,
     address: '',
-    safetyProfileStatus: 'processing',
     violations: [],
-    docs: [
-      { name: '身份证正面', uploaded: false },
-      { name: '身份证反面', uploaded: false },
-      { name: '驾驶员正页', uploaded: false },
-      { name: '驾驶员副页', uploaded: false },
-      { name: '健康证明', uploaded: false },
-      { name: '岗位合约', uploaded: false }
-    ],
+    docs: defaultDocs,
     monthlyReports: []
   };
 
@@ -243,32 +342,43 @@ const startAdding = () => {
 };
 
 const saveDriver = async () => {
-  editForm.value.totalViolations = editForm.value.violations?.length ?? 0;
   const payload = {
     createdBy: 1,
     name: editForm.value.name,
     employeeId: editForm.value.employeeId,
-    idCardNo: '440100199001011234',
+    idCardNo: 'DEMO-' + editForm.value.employeeId,
     licenseNo: editForm.value.employeeId,
     licenseType: editForm.value.licenseType,
     gender: editForm.value.gender === '女' ? 2 : 1,
     birthDate: '1990-01-01',
     address: editForm.value.address,
+    emergencyContact: '家属',
+    emergencyPhone: editForm.value.phone,
     hireDate: editForm.value.entryDate,
     photoUrl: editForm.value.avatar,
+    status: editForm.value.status === 'suspended' ? 0 : editForm.value.status === 'on-leave' ? 2 : 1,
+    lastMedicalCheck: editForm.value.lastMedicalCheck === '-' ? null : editForm.value.lastMedicalCheck,
     email: editForm.value.email,
     phone: editForm.value.phone,
     avatarUrl: editForm.value.avatar,
-    password: editForm.value.password || '123456'
+    password: editForm.value.password || ''
   };
   if (isAdding.value) {
-    await createDriver(payload);
+    const result = await createDriver(payload);
     newDriverDraftId.value = null;
+    await loadDriverList();
+    selectedDriverId.value = String(result.id);
+    const detail = await fetchDriverDetail(result.id);
+    const mapped = mapDriver(detail);
+    const index = drivers.value.findIndex(d => d.id === String(result.id));
+    if (index !== -1) {
+      drivers.value[index] = mapped;
+    }
   } else if (isEditing.value && editForm.value.id) {
     await updateDriver(Number(editForm.value.id), payload);
+    await loadDriverList();
+    selectedDriverId.value = String(editForm.value.id);
   }
-  await loadDriverList();
-  if (editForm.value.id) selectedDriverId.value = String(editForm.value.id);
   isEditing.value = false;
   isAdding.value = false;
 };
@@ -289,6 +399,10 @@ const cancelEdit = () => {
 };
 
 watch(showDetail, (isOpen) => {
+  if (!isOpen) {
+    showReportView.value = false;
+    selectedMonth.value = null;
+  }
   if (!isOpen && isAdding.value && newDriverDraftId.value) {
     drivers.value = drivers.value.filter(d => d.id !== newDriverDraftId.value);
     newDriverDraftId.value = null;
@@ -309,17 +423,6 @@ const deleteDriver = async () => {
     await loadDriverList();
     showDeleteConfirm.value = false;
     driverToDelete.value = null;
-  }
-};
-
-const toggleStatus = (id: string) => {
-  const driver = drivers.value.find(d => d.id === id);
-  if (driver) {
-    if (driver.status === 'active') {
-      driver.status = 'suspended';
-    } else {
-      driver.status = 'active';
-    }
   }
 };
 
@@ -362,14 +465,14 @@ const initAnalyticsCharts = () => {
         textStyle: { color: isDark ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)' }
       },
       grid: { left: '3%', right: '4%', bottom: '10%', containLabel: true },
-      xAxis: { type: 'category', data: ['1月', '2月', '3月', '4月', '5月', '6月'], axisLine: { lineStyle: { color: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' } } },
+      xAxis: { type: 'category', data: drivers.value.map((_, idx) => `驾驶员${idx + 1}`), axisLine: { lineStyle: { color: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' } } },
       yAxis: { type: 'value', splitLine: { lineStyle: { color: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' } } },
       series: [
         {
           name: '总人数',
           type: 'line',
           smooth: true,
-          data: [120, 138, 150, 165, 172, 200],
+          data: genderSeries.value.total,
           itemStyle: { color: '#3b82f6' },
           lineStyle: { width: 4 }
         },
@@ -377,7 +480,7 @@ const initAnalyticsCharts = () => {
           name: '男性',
           type: 'line',
           smooth: true,
-          data: [100, 115, 125, 135, 140, 165],
+          data: genderSeries.value.male,
           itemStyle: { color: '#60a5fa' },
           lineStyle: { width: 2, type: 'dashed' }
         },
@@ -385,7 +488,7 @@ const initAnalyticsCharts = () => {
           name: '女性',
           type: 'line',
           smooth: true,
-          data: [20, 23, 25, 30, 32, 35],
+          data: genderSeries.value.female,
           itemStyle: { color: '#ec4899' },
           lineStyle: { width: 2, type: 'dashed' }
         }
@@ -402,16 +505,29 @@ const initAnalyticsCharts = () => {
         name: '准驾车型',
         type: 'pie',
         radius: '70%',
-        data: [
-          { value: 40, name: 'A1' },
-          { value: 30, name: 'A2' },
-          { value: 20, name: 'B1' },
-          { value: 10, name: 'B2' }
-        ],
+        data: licensePieData.value.length ? licensePieData.value : [{ value: 1, name: '暂无数据' }],
         label: { show: true, formatter: '{b}: {d}%' },
         color: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444']
       }]
     });
+  }
+};
+
+const showStatusError = (error: unknown) => {
+  window.alert(error instanceof Error ? error.message : '账号状态更新失败');
+};
+const toggleStatus = async (id: string) => {
+  const index = drivers.value.findIndex(d => d.id === id);
+  if (index === -1) return;
+  const current = drivers.value[index];
+  const nextEnabled = !current.enabled;
+  await updateDriverStatus(Number(id), nextEnabled);
+  const nextStatus = nextEnabled ? toStatus(current.totalViolations) : 'suspended';
+  drivers.value[index] = { ...current, enabled: nextEnabled, status: nextStatus, isOnline: nextEnabled ? current.isOnline : false };
+  if (selectedDriverId.value === id) {
+    selectedDriverId.value = null;
+    await nextTick();
+    selectedDriverId.value = id;
   }
 };
 
@@ -422,9 +538,9 @@ const initSafetyChart = () => {
   safetyChart = echarts.init(safetyChartRef.value);
   const isDark = currentTheme.value !== 'snow';
   
-  const years = ['2021', '2022', '2023', '2024', '2025', '2026'];
-  const violations = [8, 5, 3, 2, 4, 1];
-  const scores = [72, 78, 85, 92, 88, 96];
+  const years = safetyTrendData.value.years.length ? safetyTrendData.value.years : ['-'];
+  const violations = safetyTrendData.value.violations.length ? safetyTrendData.value.violations : [0];
+  const scores = safetyTrendData.value.scores.length ? safetyTrendData.value.scores : [0];
 
   const option = {
     tooltip: {
@@ -531,10 +647,10 @@ onUnmounted(() => {
        <!-- Stats Grid -->
        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
           <div v-for="stat in [
-            { label: '总驾驶员人数', value: drivers.length, unit: '人', icon: User, color: 'text-blue-500' },
-            { label: '本月新增人数', value: 12, unit: '人', icon: Plus, color: 'text-emerald-500' },
-            { label: '平均安全得分', value: 88.5, unit: '分', icon: Activity, color: 'text-amber-500' },
-            { label: '活跃运行占比', value: '94.2', unit: '%', icon: TrendingUp, color: 'text-purple-500' }
+            { label: '总驾驶员人数', value: analyticsStats.total, unit: '人', icon: User, color: 'text-blue-500' },
+            { label: '本月新增人数', value: analyticsStats.monthlyNew, unit: '人', icon: Plus, color: 'text-emerald-500' },
+            { label: '准驾车型数', value: analyticsStats.licenseTypes, unit: '种', icon: Activity, color: 'text-amber-500' },
+            { label: '活跃运行占比', value: analyticsStats.activeRate, unit: '%', icon: TrendingUp, color: 'text-purple-500' }
           ]" :key="stat.label" :class="['pt-6 px-8 pb-8 rounded-3xl border shadow-sm relative overflow-hidden flex flex-col justify-between h-36 transition-all duration-500 hover:border-current group', themeClasses.surface, themeClasses.border]">
              <div class="relative z-10">
                 <span class="text-[13px] font-black uppercase tracking-[0.1em] opacity-40">{{ stat.label }}</span>
@@ -634,7 +750,7 @@ onUnmounted(() => {
           </thead>
           <tbody class="divide-y divide-black/5">
             <tr v-for="d in paginatedDrivers" :key="d.id" 
-                :class="['group hover:bg-black/[0.02] transition-colors cursor-pointer', d.status !== 'active' ? 'bg-black/[0.02] opacity-60' : '']" 
+                :class="['group hover:bg-black/[0.02] transition-colors cursor-pointer', !d.enabled ? 'bg-black/[0.02] opacity-60' : '']" 
                 @click="openDetail(d.id)">
               <!-- Status & ID -->
               <td class="px-8 py-7">
@@ -677,10 +793,10 @@ onUnmounted(() => {
 
               <!-- Status Toggle Column -->
               <td class="px-8 py-7 text-center">
-                <button @click.stop="toggleStatus(d.id)" 
+                <button @click.stop="toggleStatus(d.id).catch(showStatusError)" 
                   :class="['px-6 py-2 rounded-xl text-[11px] font-black border transition-all hover:scale-105 active:scale-95 shadow-sm', 
-                    d.status === 'active' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-rose-500/10 hover:text-rose-600 hover:border-rose-500' : 'bg-rose-500/5 text-rose-600 border-rose-500/10 hover:bg-emerald-500/10 hover:text-emerald-600 hover:border-emerald-500']">
-                  {{ d.status === 'active' ? '启用' : '禁用' }}
+                    d.enabled ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-rose-500/10 hover:text-rose-600 hover:border-rose-500' : 'bg-rose-500/5 text-rose-600 border-rose-500/10 hover:bg-emerald-500/10 hover:text-emerald-600 hover:border-emerald-500']">
+                  {{ d.enabled ? '启用' : '禁用' }}
                 </button>
               </td>
 
@@ -743,7 +859,7 @@ onUnmounted(() => {
       <!-- Minimalist Header -->
       <div :class="['h-24 border-b flex items-center justify-between px-12 backdrop-blur-xl z-50 transition-colors duration-500', themeClasses.surface, themeClasses.border]">
          <div class="flex items-center gap-6">
-            <button @click="showDetail = false" :class="['p-4 rounded-2xl transition-all', themeClasses.item, 'hover:bg-black/10']">
+            <button @click="closeDetail" :class="['p-4 rounded-2xl transition-all', themeClasses.item, 'hover:bg-black/10']">
                <ChevronRight :size="24" class="rotate-180" />
             </button>
             <div class="flex items-center gap-4">
@@ -801,11 +917,14 @@ onUnmounted(() => {
                <div class="space-y-16 text-[15px] leading-relaxed">
                   <section class="text-left">
                      <h2 :class="['text-xl font-bold mb-8 flex items-center gap-3', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']"><span class="text-blue-500 font-mono italic">#</span> 深度驾驶行为审计</h2>
-                     <p class="opacity-80 indent-8 mb-8">本周期内驾驶员状态极其稳定。系统的神经网络分析引擎识别到该员在“专注度控制”与“换道文明程度”上表现优异，符合高级别安全驾驶规范。但在特定工作日凌晨时段，PERCLOS（闭眼时长占比）出现轻微上浮迹象，需关注作息质量。</p>
+                     <p class="opacity-80 mb-8">{{ activeReportDetail?.reportSummary || '本月驾驶行为总体平稳，系统已结合行程、安全评分与违规记录生成审计摘要。' }}</p>
                      <div class="grid grid-cols-3 gap-6 text-center">
-                        <div v-for="(val, key) in {'专注时间': '98.5%', '风险干预': '0 次', '行为韧性': '优秀'}" :key="key" 
-                              :class="['p-6 rounded-2xl border flex flex-col items-center gap-2', 
-                                       currentTheme === 'snow' ? 'bg-slate-50 border-slate-100' : 'bg-white/5 border-white/5' ]">
+                        <div v-for="(val, key) in {
+                          '平均安全分': activeReportDetail?.avgSessionScore ?? '-',
+                          '违规总数': (activeReportDetail?.totalViolations ?? 0) + ' 次',
+                          '报告月份': activeReportDetail?.reportMonth || activeReportMonth
+                        }" :key="key"
+                              :class="['p-6 rounded-2xl border flex flex-col items-center gap-2', currentTheme === 'snow' ? 'bg-slate-50 border-slate-100' : 'bg-white/5 border-white/5' ]">
                            <span class="text-[10px] font-black opacity-40 uppercase tracking-widest">{{ key }}</span>
                            <span :class="['text-xl font-mono font-bold', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']">{{ val }}</span>
                         </div>
@@ -813,16 +932,8 @@ onUnmounted(() => {
                   </section>
 
                   <section class="text-left">
-                     <h2 :class="['text-xl font-bold mb-8 flex items-center gap-3', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']"><span class="text-blue-500 font-mono italic">##</span> AI 驾驶风险评析</h2>
-                     <div class="space-y-4">
-                        <div v-for="risk in ['长途运输心理压力负荷适中', '感知系统追踪精度 99.8%', '未发现疲劳驾驶强特征']" :key="risk" 
-                              :class="['flex items-center gap-6 p-6 rounded-2xl border group transition-all text-left', 
-                                       currentTheme === 'snow' ? 'bg-white border-slate-100' : 'bg-white/5 border-white/5' ]">
-                           <div class="w-2 h-2 rounded-full bg-blue-500"></div>
-                           <span class="text-[14px] font-medium opacity-80">{{ risk }}</span>
-                           <span class="ml-auto text-[10px] font-bold opacity-20 uppercase tracking-widest">AUDITED BY AI CORE</span>
-                        </div>
-                     </div>
+                     <h2 :class="['text-xl font-bold mb-8 flex items-center gap-3', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']"><span class="text-blue-500 font-mono italic">##</span> 月报正文</h2>
+                     <div :class="['p-6 rounded-2xl border whitespace-pre-wrap leading-8', currentTheme === 'snow' ? 'bg-white border-slate-100' : 'bg-white/5 border-white/5']">{{ activeReportDetail?.reportMarkdown || '当前月报暂无正文内容。' }}</div>
                   </section>
                   
                   <section :class="['opacity-20 border-t pt-12 flex justify-between items-center text-[10px] font-mono text-left', currentTheme === 'snow' ? 'border-slate-100' : 'border-white/5']">
@@ -954,7 +1065,7 @@ onUnmounted(() => {
                               { label: '电子邮箱', value: selectedDriver?.email },
                               { label: '联系电话', value: selectedDriver?.phone },
                               { label: '家庭住址', value: selectedDriver?.address },
-                              { label: '密码', value: maskPassword(selectedDriver?.password || '123456') },
+                              { label: '密码', value: maskPassword(selectedDriver?.password || '') },
                               { label: '行程总数', value: selectedDriver?.totalTrips + ' 次' },
                               { label: '违规总数', value: selectedDriver?.totalViolations + ' 次' }
                            ]" :key="item.label" class="space-y-2 group">
@@ -967,12 +1078,12 @@ onUnmounted(() => {
 
                      <!-- 2. Violations -->
                      <div v-else-if="activeTab === 'violations'" class="animate-fade-in">
-                        <div v-if="!hasViolationData" class="flex flex-col items-center justify-center h-[500px] text-center space-y-4">
+                        <div v-if="isAdding" class="flex flex-col items-center justify-center h-[500px] text-center space-y-4">
                            <div class="w-20 h-20 rounded-full bg-black/5 flex items-center justify-center opacity-20">
                               <ShieldAlert :size="40" />
                            </div>
                            <p class="text-sm font-black opacity-30 uppercase tracking-widest">暂无违规历史记录</p>
-                           <p class="text-[10px] opacity-20">当前驾驶员暂无已归档的违规事件，后端返回记录后将自动显示在此处</p>
+                           <p class="text-[10px] opacity-20">新驾驶员入职后，系统将自动开始同步行为轨迹</p>
                         </div>
                         <div v-else class="overflow-hidden rounded-[2.5rem] border" :class="themeClasses.border">
                            <div class="max-h-[500px] overflow-y-auto no-scrollbar scroll-smooth">
@@ -986,7 +1097,7 @@ onUnmounted(() => {
                                     </tr>
                                  </thead>
                                  <tbody class="divide-y divide-black/5">
-                                    <tr v-for="violation in selectedDriverViolations" :key="violation.id" class="hover:bg-black/5 transition-colors">
+                                    <tr v-for="violation in (selectedDriver?.violations || [])" :key="violation.id" class="hover:bg-black/5 transition-colors">
                                        <td class="px-8 py-6 font-mono text-[11px] opacity-60">{{ violation.time }}</td>
                                        <td class="px-8 py-6 text-sm font-black">{{ violation.type }}</td>
                                        <td class="px-8 py-6">
@@ -999,6 +1110,9 @@ onUnmounted(() => {
                                        </td>
                                        <td class="px-8 py-6 text-right font-mono text-[10px] opacity-30">{{ violation.id }}</td>
                                     </tr>
+                                    <tr v-if="!(selectedDriver?.violations || []).length">
+                                      <td colspan="4" class="px-8 py-10 text-center text-sm opacity-40">暂无真实违规记录</td>
+                                    </tr>
                                  </tbody>
                               </table>
                            </div>
@@ -1007,12 +1121,12 @@ onUnmounted(() => {
 
                      <!-- 3. Safety Trends Chart -->
                      <div v-else-if="activeTab === 'radar'" class="flex flex-col items-center animate-fade-in p-8 h-full">
-                        <div v-if="!isSafetyProfileReady" class="flex flex-col items-center justify-center h-[500px] text-center space-y-4">
+                        <div v-if="isAdding" class="flex flex-col items-center justify-center h-[500px] text-center space-y-4">
                            <div class="w-20 h-20 rounded-full bg-blue-500/5 text-blue-500 flex items-center justify-center opacity-20">
                               <Activity :size="40" />
                            </div>
                            <p class="text-sm font-black opacity-30 uppercase tracking-widest">安全画像生成中</p>
-                           <p class="text-[10px] opacity-20">当前驾驶员的行为数据仍在汇总分析中，画像完成后将自动展示最新结果</p>
+                           <p class="text-[10px] opacity-20">档案建立后，AI 核心将基于初期驾驶数据进行行为建模</p>
                         </div>
                         <template v-else>
                            <div v-if="selectedMonth" class="w-full flex justify-between items-center mb-8 px-4">
@@ -1026,48 +1140,42 @@ onUnmounted(() => {
                      <!-- 4. Docs -->
                      <div v-else-if="activeTab === 'docs'" class="flex flex-col gap-10 animate-fade-in h-full">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
-                           <div v-for="doc in selectedDriverDocs" :key="doc.name" 
-                                @click="isEditing && onDocUpload(doc.name)"
-                                :class="['p-6 rounded-[2.5rem] border border-black/5 flex items-center justify-between hover:border-blue-500/40 transition-all group', isEditing ? 'cursor-pointer hover:bg-black/5' : '']">
+                           <div v-for="d in (selectedDriver?.docs?.length ? selectedDriver.docs : defaultDocs)" :key="d.name" 
+                                @click="(isEditing || isAdding) && onDocUpload(d.name)"
+                                :class="['p-6 rounded-[2.5rem] border border-black/5 flex items-center justify-between hover:border-blue-500/40 transition-all group', (isEditing || isAdding) ? 'cursor-pointer hover:bg-black/5' : '']">
                               <div class="flex items-center gap-4">
                                  <div class="p-4 rounded-xl bg-blue-500/10 text-blue-500"><FileText :size="20" /></div>
                                  <div class="text-left">
-                                    <span class="font-black opacity-60 text-sm group-hover:opacity-100 block">{{ doc.name }}</span>
-                                    <span class="text-[9px] font-bold opacity-60" :class="doc.uploaded ? 'text-emerald-500' : 'text-amber-500'">{{ doc.uploaded ? '已上传' : '待上传' }}</span>
+                                    <span class="font-black opacity-60 text-sm group-hover:opacity-100 block">{{ d.name }}</span>
+                                    <span v-if="!isAdding" class="text-[9px] font-bold opacity-50">{{ d.uploaded ? '已上传' : '待上传' }}</span>
+                                    <span v-else class="text-[9px] font-bold text-blue-500 opacity-60">点击上传附件</span>
                                  </div>
                               </div>
                               <div class="flex items-center gap-2">
-                                 <div v-if="doc.uploaded" class="p-2 rounded-lg hover:bg-black/5 cursor-pointer opacity-20 group-hover:opacity-100 transition-all text-blue-500">
+                                 <div v-if="!isAdding" class="p-2 rounded-lg hover:bg-black/5 cursor-pointer opacity-20 group-hover:opacity-100 transition-all text-blue-500">
                                     <Download :size="18" />
                                  </div>
-                                 <div v-else-if="isEditing" class="p-2 rounded-lg bg-blue-500 text-white shadow-lg shadow-blue-500/20">
+                                 <div v-else class="p-2 rounded-lg bg-blue-500 text-white shadow-lg shadow-blue-500/20">
                                     <Plus :size="14" />
-                                 </div>
-                                 <div v-else class="p-2 rounded-lg bg-amber-500/10 text-amber-500">
-                                    <AlertTriangle :size="14" />
                                  </div>
                               </div>
                            </div>
                         </div>
 
-                        <div class="mt-8 pt-8 border-t border-black/5">
+                        <!-- Divider and Monthly Reports -->
+                        <div v-if="!isAdding" class="mt-8 pt-8 border-t border-black/5">
                            <h4 class="text-[10px] font-black opacity-30 uppercase tracking-[0.2em] mb-6">每月安全自查报告</h4>
-                           <div v-if="hasMonthlyReports" class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                              <div v-for="m in selectedDriverMonthlyReports" :key="m" @click="viewMonthlyReport(m)" class="p-4 rounded-2xl bg-black/[0.02] border border-black/5 hover:border-blue-500/30 hover:bg-white transition-all cursor-pointer group">
+                           <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                              <div v-for="m in (selectedDriver?.monthlyReports || [])" :key="m" @click="viewMonthlyReport(m)" class="p-4 rounded-2xl bg-black/[0.02] border border-black/5 hover:border-blue-500/30 hover:bg-white transition-all cursor-pointer group">
                                  <div class="flex items-center justify-between mb-2">
                                     <span class="text-[10px] font-black opacity-40">{{ m }}</span>
                                     <ChevronRight :size="14" class="opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all text-blue-500" />
                                  </div>
                                  <p class="text-xs font-black">查看驾驶员月度报告</p>
-                              </div>
-                           </div>
-                           <div v-else class="flex flex-col items-center justify-center py-12 text-center space-y-3 opacity-50">
-                              <FileText :size="28" />
-                              <p class="text-sm font-black uppercase tracking-widest">暂无月度报告</p>
-                              <p class="text-[10px]">当前驾驶员尚未生成月度安全自查报告</p>
-                           </div>
-                        </div>
-                     </div>
+                               </div>
+                            </div>
+                         </div>
+                      </div>
                   </div>
                </div>
             </div>

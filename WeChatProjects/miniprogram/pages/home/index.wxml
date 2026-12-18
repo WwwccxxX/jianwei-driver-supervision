@@ -1,0 +1,61 @@
+<view class="page-home" wx:if="{{home}}">
+  <view class="hero">
+    <view class="hero-top">
+      <view class="hero-weather">
+        <view class="hero-tag">驾驶员工作台</view>
+        <view class="hero-tip">{{home.driverName}} · {{home.vehiclePlate}}，请根据实时监控提醒安全出车</view>
+      </view>
+      <view class="hero-action-wrap">
+        <view class="hero-action-label">READY</view>
+        <view class="hero-action" bindtap="startDriving">开始驾驶</view>
+      </view>
+    </view>
+    <view class="hero-score-line">
+      <view class="hero-score">{{home.safetyScore}}</view>
+      <view class="hero-score-note">安全评分 · {{home.currentTripStatus}}</view>
+    </view>
+    <view class="hero-metrics">
+      <view class="metric"><view class="metric-value">{{home.todayDriveMinutes}}</view><view class="metric-label">今日驾驶(min)</view></view>
+      <view class="metric"><view class="metric-value">{{home.currentTripStatus}}</view><view class="metric-label">驾驶状态</view></view>
+      <view class="metric"><view class="metric-value">{{home.todayTripCount}}</view><view class="metric-label">今日行程数</view></view>
+    </view>
+  </view>
+
+  <view class="news-block">
+    <view class="block-head">
+      <view class="block-title">出车提醒</view>
+    </view>
+    <view class="news-summary">{{home.newsSummary}}</view>
+    <view class="news-item" wx:if="{{!home.newsList.length}}">
+      <view class="news-title">当前暂无更多动态</view>
+      <view class="news-meta">请关注下方公告</view>
+    </view>
+    <view class="news-item" wx:for="{{home.newsList}}" wx:key="id">
+      <view class="news-title">{{item.title}}</view>
+      <view class="news-meta">{{item.source}} · {{item.time}}</view>
+    </view>
+  </view>
+
+  <view class="notice-block">
+    <view class="block-head">
+      <view class="block-title">公告</view>
+      <view class="notice-unread">未读 {{home.unreadAnnouncementCount}}</view>
+    </view>
+    <view class="notice-item" wx:if="{{!home.announcementList.length}}" bindtap="goAnnouncements">
+      <view class="notice-main">
+        <view class="notice-title-row"><view class="notice-title">暂无公告</view></view>
+        <view class="notice-content">当前没有可展示的公告，点击可进入公告页刷新查看。</view>
+      </view>
+    </view>
+    <view class="notice-item" wx:for="{{home.announcementList}}" wx:key="id" bindtap="goAnnouncements">
+      <view class="notice-main">
+        <view class="notice-title-row">
+          <view class="notice-title">{{item.title}}</view>
+          <view class="unread-dot" wx:if="{{!item.isRead}}"></view>
+        </view>
+        <view class="notice-meta">{{item.date}}</view>
+        <view class="notice-content">{{item.content}}</view>
+      </view>
+    </view>
+  </view>
+</view>

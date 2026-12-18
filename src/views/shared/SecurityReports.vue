@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAuth } from '../../composables/useAuth';
 import { ref, onMounted, onUnmounted, nextTick, computed, watch, inject } from 'vue';
 import { useRoute } from 'vue-router';
 import { 
@@ -8,8 +9,15 @@ import {
   Calendar, Info, AlertCircle, AlertTriangle, Sparkles, FileSearch,
   Filter, Eye, FilterX, SkipBack, SkipForward
 } from 'lucide-vue-next';
+import JSZip from 'jszip';
+import { marked } from 'marked';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 import * as echarts from 'echarts';
 import { useTheme } from '../../composables/useTheme';
+import { fetchLatestFleetReport, fetchSecurityReportOverview, regenerateFleetReport, type FleetReportData } from '../../api/security-report';
+import { fetchMonthlyReports, fetchMonthlyReportDetail, publishSingleReport, fetchAllDriversForPublish } from '../../api/monthly-report';
+import { fetchDriverMyReports, markDriverReportRead } from '../../api/driver';
 
 const { themeClasses, currentTheme } = useTheme();
 
@@ -20,7 +28,7 @@ const props = defineProps<{
 
 const route = useRoute();
 const isDriver = computed(() => route.path.startsWith('/driver'));
-const currentDriverName = '王建国';
+const currentDriverName = useAuth().currentUser.value?.realName || '驾驶员';
 
 const emit = defineEmits(['update:activeSubTab', 'open-announcements']);
 
@@ -30,13 +38,13 @@ const globalSelectedDriver = inject<any>('globalSelectedDriver');
 const internalActiveSubTab = ref<'hub' | 'archives' | 'fleet' | 'monthly'>('hub');
 const selectedArchives = ref<string[]>([]);
 const isAllSelected = computed(() => {
-  return selectedArchives.value.length > 0 && selectedArchives.value.length === driverArchives.length;
+  return selectedArchives.value.length > 0 && selectedArchives.value.length === driverArchives.value.length;
 });
 const toggleSelectAll = () => {
   if (isAllSelected.value) {
     selectedArchives.value = [];
   } else {
-    selectedArchives.value = driverArchives.map(a => a.id);
+    selectedArchives.value = driverArchives.value.map(a => a.id);
   }
 };
 const toggleSelect = (id: string) => {
@@ -49,10 +57,14 @@ const toggleSelect = (id: string) => {
 };
 
 const selectedDriverInArchive = ref<any>(null);
+const monthlyReportTitle = computed(() => {
+  if (!selectedDriverInArchive.value) return '月度安全报告';
+  return `${selectedDriverInArchive.value.reportMonth || '本月'} 综合安全审计报告`;
+});
 
 // Force specific driver for drivers
 const currentDriverArchive = computed(() => {
-  const target = driverArchives.find(a => a.name === currentDriverName);
+  const target = driverArchives.value.find(a => a.name === currentDriverName);
   if (target) return target;
   // Fallback with mock data
   return {
@@ -71,82 +83,72 @@ const currentDriverArchive = computed(() => {
 const hubTrendRange = ref<'week' | 'month' | 'year'>('week'); // 报告中枢的镜像图表切换
 const fleetReportType = ref<'day' | 'week' | 'month' | 'year'>('month'); // 车队详细报告的时间类型
 const isGeneratingReport = ref(false);
+const isPublishingMonthlyReports = ref(false);
+const isExportingPdfs = ref(false);
 const isSharing = ref(false);
+const modelOptions = ['GLM-4.7-Flash', 'deepseek-v4-pro', 'kimi-k2-thinking', 'qwen-plus'];
+const selectedModel = ref('GLM-4.7-Flash');
+const fleetReport = ref<FleetReportData | null>(null);
 
 // --- 模拟统计数据 ---
-const hubStats = {
-  published: 1428,
-  unread: 12
-};
+const hubStats = ref({
+  published: 0,
+  unread: 0
+});
 
-const unreadDrivers = [
-  { id: 'DC-8201', name: '李明', time: '10:45', risk: '波动性疲劳', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=1' },
-  { id: 'DC-8204', name: '张强', time: '11:20', risk: '高频闭眼', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=2' },
-  { id: 'DC-8207', name: '赵五', time: '13:15', risk: '分心状态', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=3' },
-  { id: 'DC-8210', name: '王伟', time: '14:20', risk: '视线偏移', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=4' },
-  { id: 'DC-8212', name: '孙琪', time: '15:10', risk: '接打电话', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=5' },
-  { id: 'DC-8215', name: '周杰', time: '15:45', risk: '抽烟行为', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=6' },
-  { id: 'DC-8218', name: '吴凡', time: '16:20', risk: '疲劳驾驶', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=7' },
-  { id: 'DC-8221', name: '郑义', time: '16:50', risk: '未系安全带', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=8' },
-  { id: 'DC-8224', name: '陈诚', time: '17:15', risk: '双手脱靶', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=9' },
-  { id: 'DC-8227', name: '林静', time: '17:40', risk: '异常视线', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=10' },
-];
+const unreadDrivers = ref<any[]>([]);
 
 // --- 档案库数据与过滤逻辑 ---
 const archiveSearchQuery = ref('');
-const archiveMonth = ref('2026-04');
+const archiveMonth = ref('');
 const archiveLevel = ref('all');
 const archiveCurrentPage = ref(1);
 const archivePageSize = ref(10);
+const driverArchives = ref<any[]>([]);
+const archiveMonthOptions = computed(() => Array.from(new Set(driverArchives.value.map(item => item.reportMonth).filter(Boolean))).sort().reverse());
+const currentReportMonth = () => {
+  const now = new Date();
+  now.setMonth(now.getMonth() - 1, 1);
+  return `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}`;
+};
+const currentMonthReportCount = computed(() => {
+  const month = currentReportMonth();
+  return driverArchives.value.filter(item => item.reportMonth === month).length;
+});
+const decorateInsightCards = (html: string) => {
+  if (!html) return '';
+  return html.replace(/<blockquote>([\s\S]*?)<\/blockquote>/g, (match, inner) => {
+    const text = inner.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+    let variant = 'info';
+    if (/优势|亮点|优点|表现优秀|正面表现|✅/.test(text)) variant = 'good';
+    else if (/待改进|建议改进|不足|短板|⚠️/.test(text)) variant = 'warn';
+    else if (/风险|预警|隐患|高危|警示|❗|🚨/.test(text)) variant = 'danger';
+    return `<blockquote class="insight-card insight-card--${variant}">${inner}</blockquote>`;
+  });
+};
 
-const driverArchivesBase = [
-  { id: 'REP-001', name: '王建国', score: 94, level: '安全', risk: '无显著风险', date: '2026-04-23 09:12', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100' },
-  { id: 'REP-002', name: '李明', score: 72, level: '中风险', risk: '波动性疲劳', date: '2026-04-23 10:45', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100' },
-  { id: 'REP-003', name: '王志伟', score: 88, level: '安全', risk: '环境干扰分心', date: '2026-04-22 16:30', avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?w=100' },
-  { id: 'REP-004', name: '张强', score: 56, level: '高风险', risk: '高频异常闭眼', date: '2026-04-23 11:20', avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=100' },
-  { id: 'REP-005', name: '赵敏', score: 91, level: '安全', risk: '无显著风险', date: '2026-04-21 08:30', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Min' },
-  { id: 'REP-006', name: '孙华', score: 84, level: '安全', risk: '轻微视线飘移', date: '2026-04-21 14:15', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Sun' },
-  { id: 'REP-007', name: '周琴', score: 68, level: '中风险', risk: '深夜疲劳驾驶', date: '2026-04-20 02:40', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Zhou' },
-  { id: 'REP-008', name: '李磊', score: 75, level: '中风险', risk: '分心接打电话', date: '2026-04-20 11:55', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Lei' },
-];
-
-const driverArchives = Array.from({ length: 42 }).map((_, i) => {
-  const base = driverArchivesBase[i % driverArchivesBase.length];
-  const name = i < driverArchivesBase.length ? base.name : ['郑义', '刘伟', '刘芳', '陈志远', '郭嘉', '荀彧', '黄月英', '马超'][i % 8] + (Math.floor(i/8));
-  
-  // Custom mock data for current driver to show monthly history
-  const isTargetDriver = name === currentDriverName;
-  const score = isTargetDriver ? (92 + Math.floor(Math.random() * 6)) : Math.floor(40 + Math.random() * 59);
-  
-  return {
-    ...base,
-    id: `REP-${(i + 1).toString().padStart(3, '0')}`,
-    name,
-    date: `2026-0${4 - Math.floor(i/20)}-${(23 - Math.floor(i/4) % 20).toString().padStart(2, '0')} 1${i%8}:00`,
-    score,
-    summary: isTargetDriver ? "驾驶行为高度规范。本月在复杂交通环境下保持了极高的注意力，PERCLOS 指标保持在 0.5% 以下。建议继续保持平稳的防御性驾驶习惯。" : undefined
-  };
-}).map(item => ({
-  ...item,
-  level: item.score >= 90 ? '安全' : (item.score >= 70 ? '中风险' : '高风险')
-}));
+const monthlyMarkdownHtml = computed(() => {
+  const raw = selectedDriverInArchive.value?.reportMarkdown || selectedDriverInArchive.value?.fullReport || '';
+  return raw ? decorateInsightCards(marked.parse(raw) as string) : '';
+});
 
 // 同步父级状态
-watch(() => props.activeSubTab, (newVal) => {
+watch(() => props.activeSubTab, async (newVal) => {
   if (newVal && newVal !== internalActiveSubTab.value) {
     internalActiveSubTab.value = newVal;
     if (newVal === 'hub') nextTick(() => initMirrorChart());
     
     if (newVal === 'archives') {
+      await loadArchives();
       selectedDriverInArchive.value = null;
       if (globalSelectedDriver?.value) {
         const driver = globalSelectedDriver.value;
-        const existingArchive = driverArchives.find(a => a.name === driver.name);
+        const existingArchive = driverArchives.value.find(a => a.name === driver.name);
         selectedDriverInArchive.value = existingArchive || {
           id: `REP-${driver.employeeId || 'NEW'}`,
           name: driver.name,
-          score: driver.score || 95,
-          level: (driver.score || 95) >= 90 ? '安全' : '中风险',
+          score: driver.score ?? 95,
+          level: (driver.score ?? 95) >= 90 ? '安全' : '中风险',
           date: new Date().toISOString().split('T')[0] + ' 10:00',
           avatar: driver.avatar
         };
@@ -154,24 +156,26 @@ watch(() => props.activeSubTab, (newVal) => {
     }
 
     if (isDriver.value && newVal === 'monthly') {
+      await loadArchives();
       selectedDriverInArchive.value = currentDriverArchive.value;
     }
   }
 }, { immediate: true });
 
-watch(internalActiveSubTab, (newVal) => {
+watch(internalActiveSubTab, async (newVal) => {
   if (isDriver.value && newVal === 'monthly') {
+     await loadArchives();
      selectedDriverInArchive.value = currentDriverArchive.value;
   }
 });
 
 const filteredArchives = computed(() => {
-  return driverArchives.filter(a => {
+  return driverArchives.value.filter(a => {
     // If driver role, strictly filter by their name first
     if (isDriver.value && a.name !== currentDriverName) return false;
 
-    const matchesSearch = !archiveSearchQuery.value || a.name.includes(archiveSearchQuery.value) || a.id.includes(archiveSearchQuery.value);
-    const matchesMonth = !archiveMonth.value || a.date.startsWith(archiveMonth.value);
+    const matchesSearch = !archiveSearchQuery.value || a.name.includes(archiveSearchQuery.value) || a.id.includes(archiveSearchQuery.value) || (a.employeeId || '').includes(archiveSearchQuery.value);
+    const matchesMonth = !archiveMonth.value || (a.reportMonth || '').replace('.', '-').startsWith(archiveMonth.value);
     const matchesLevel = archiveLevel.value === 'all' || 
                         (archiveLevel.value === 'safe' && a.level === '安全') ||
                         (archiveLevel.value === 'medium' && a.level === '中风险') ||
@@ -191,21 +195,145 @@ watch([archiveSearchQuery, archiveMonth, archiveLevel, archivePageSize], () => {
   archiveCurrentPage.value = 1;
 });
 
-const generatedFleetReport = computed(() => {
-  const titles = { day: '今日车队安全运营审计', week: '本周车队安全趋势报告', month: '本月车队全域合规白皮书', year: '2026 年度车队安全治理总览' };
+const loadArchives = async () => {
+  const data = isDriver.value
+    ? await fetchDriverMyReports({ page: 1, pageSize: 100 })
+    : await fetchMonthlyReports({ page: 1, pageSize: 100 });
+  driverArchives.value = (data?.list || []).map(mapArchiveItem);
+};
+
+const mapArchiveItem = (item: any) => {
+  const score = Number(item.avgSessionScore ?? 90);
+  const level = score >= 90 ? '安全' : (score >= 70 ? '中风险' : '高风险');
   return {
-    title: titles[fleetReportType.value],
-    date: new Date().toLocaleDateString(),
-    complianceRate: '94.2%',
-    riskCount: fleetReportType.value === 'day' ? '3' : fleetReportType.value === 'week' ? '24' : '112',
-    executiveSummary: `基于 Vision Intelligence Core 在${fleetReportType.value === 'day' ? '过去 24 小时' : '本周期'}内对全域 ${fleetReportType.value === 'day' ? '450' : '48200'} 条视频行为特征卷积分析。车队整体合规性能保持在较高水平，但夜间时段的疲劳风险有所抬头。`,
-    keyFindings: [
-      { tag: '疲劳驾驶', content: '由于本周期作业强度增加， PERCLOS 闭眼占比指标在 02:00-05:00 时段出现显著波峰。' },
-      { tag: '分心干扰', content: '部分驾驶员在长直公路行驶期间，视线偏移率增加了 8%，AI 已自动下发语音提醒。' },
-      { tag: '姿态偏差', content: '新入职人员在座椅靠背角度调整上存在偏差，可能导致感知相机追踪精度下降。' }
-    ],
-    aiSuggestions: '系统建议调整下一周期的夜间值班排班表，并针对高风险人员强制下发“视线追踪矫正”增强包。'
+    id: `REP-${String(item.id).padStart(3, '0')}`,
+    rawId: item.id,
+    employeeId: item.employeeId || item.driverId,
+    name: item.driverName || (isDriver.value ? currentDriverName : `驾驶员${item.driverId}`),
+    score,
+    level,
+    risk: item.totalViolations > 0 ? `共 ${item.totalViolations} 条违规` : '无显著风险',
+    publishMonth: formatReportMonthLabel(item.reportMonth),
+    viewedTime: formatViewedTime(item.readTime || item.reportMonth),
+    date: item.readTime || `${item.reportMonth || '-'} 月报`,
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + (item.driverId || item.id),
+    summary: item.totalViolations > 0 ? `本月累计识别 ${item.totalViolations} 条违规行为。` : '本月驾驶表现整体稳定。',
+    reportMarkdown: item.reportMarkdown,
+    pdfUrl: item.pdfUrl,
+    readStatus: item.readStatus || 0,
+    readTime: item.readTime,
+    totalViolations: item.totalViolations || 0,
+    reportMonth: item.reportMonth,
   };
+};
+
+const openArchiveDetail = async (archive: any) => {
+  if (isDriver.value) {
+    if (!archive.readStatus && archive.rawId) {
+      try {
+        await markDriverReportRead(archive.rawId);
+        archive.readStatus = 1;
+        archive.readTime = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        archive.viewedTime = archive.readTime;
+        archive.date = archive.readTime;
+      } catch (error) {
+        console.warn('Mark report read failed:', error);
+      }
+    }
+    selectedDriverInArchive.value = archive;
+    return;
+  }
+  const detail = await fetchMonthlyReportDetail(archive.rawId);
+  selectedDriverInArchive.value = mapArchiveItem(detail);
+};
+
+const publishMonthlyReports = async () => {
+  if (isPublishingMonthlyReports.value) return;
+  
+  const reportMonth = currentReportMonth();
+
+  isPublishingMonthlyReports.value = true;
+  try {
+    // 1. 先获取所有驾驶员
+    const allDrivers = await fetchAllDriversForPublish();
+    if (!allDrivers || allDrivers.length === 0) {
+      alert('当前管理员下暂无驾驶员，无法发布。');
+      return;
+    }
+
+    let successCount = 0;
+    // 2. 逐一发布
+    for (const driver of allDrivers) {
+      try {
+        await publishSingleReport(driver.id, reportMonth, selectedModel.value);
+        successCount++;
+      } catch (err: any) {
+        console.error(`[BatchPublish] failed for driverId=${driver.id}:`, err);
+      }
+    }
+
+    selectedDriverInArchive.value = null;
+    const summary = `${reportMonth} 月报发布完成，成功 ${successCount} 份，失败 ${allDrivers.length - successCount} 份。`;
+    try {
+      await Promise.all([loadArchives(), loadOverview()]);
+      alert(summary);
+    } catch {
+      alert(summary + '列表刷新失败，请重新加载。');
+    }
+  } catch (error: any) {
+    console.error('Batch publish error:', error);
+    alert('发布流程启动失败，请检查网络或登录状态。');
+  } finally {
+    isPublishingMonthlyReports.value = false;
+  }
+};
+
+const loadFleetReport = async () => {
+  console.log('[FleetReport][UI] load latest start', { rangeType: fleetReportType.value });
+  fleetReport.value = await fetchLatestFleetReport(fleetReportType.value);
+  console.log('[FleetReport][UI] load latest result', fleetReport.value);
+  if (fleetReport.value?.modelName) {
+    selectedModel.value = fleetReport.value.modelName;
+  }
+};
+
+const parseReportPayload = (value?: string) => {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+};
+
+const formatReportMonthLabel = (reportMonth?: string, dateTime?: string) => {
+  if (reportMonth) return reportMonth;
+  if (!dateTime) return '-';
+  return dateTime.slice(0, 7).replace('-', '.');
+};
+
+const formatViewedTime = (dateTime?: string) => {
+  if (!dateTime || /^\d{4}\.\d{2}$/.test(dateTime)) return '-';
+  return dateTime;
+};
+
+const generatedFleetReport = computed(() => {
+  return {
+    title: fleetReport.value?.reportTitle || '车队安全审计报告',
+    date: fleetReport.value?.reportDate || new Date().toISOString().split('T')[0],
+    modelName: fleetReport.value?.modelName || selectedModel.value,
+    riskLevel: fleetReport.value?.riskLevel || '中风险',
+    score: fleetReport.value?.reportScore ?? '88.5',
+    totalDrivers: fleetReport.value?.totalDrivers || 0,
+    totalViolations: fleetReport.value?.totalViolations || 0,
+    fullReport: fleetReport.value?.reportMarkdown || '暂无完整报告内容。'
+  };
+});
+const fleetMarkdownHtml = computed(() => {
+  if (!generatedFleetReport.value.fullReport) return '';
+  let html = marked.parse(generatedFleetReport.value.fullReport) as string;
+  html = html.replace(/<h1[^>]*>\s*车队安全审计报告\s*<\/h1>/i, '');
+  return decorateInsightCards(html);
 });
 
 const mirrorChartRef = ref<HTMLElement | null>(null);
@@ -245,6 +373,8 @@ const initMirrorChart = () => {
   });
 };
 
+const fleetInitialized = ref(false);
+
 const switchTab = (tab: 'hub' | 'archives' | 'fleet') => {
   internalActiveSubTab.value = tab;
   emit('update:activeSubTab', tab);
@@ -252,48 +382,227 @@ const switchTab = (tab: 'hub' | 'archives' | 'fleet') => {
   if (tab === 'hub') nextTick(() => initMirrorChart());
 };
 
-const handleFleetTypeChange = (type: any) => {
+const handleFleetTypeChange = async (type: any) => {
+  if (fleetReportType.value === type) return;
+  console.log('[FleetReport][UI] range type change', { from: fleetReportType.value, to: type });
   fleetReportType.value = type;
-  generateReport();
+  await ensureFleetReportLoaded(true);
 };
 
-const generateReport = () => {
+const generateReport = async () => {
+  if (isGeneratingReport.value) return;
   isGeneratingReport.value = true;
-  setTimeout(() => isGeneratingReport.value = false, 1200);
+  try {
+    console.log('[FleetReport][UI] regenerate start', { rangeType: fleetReportType.value, modelName: selectedModel.value });
+    fleetReport.value = await regenerateFleetReport({ modelName: selectedModel.value, rangeType: fleetReportType.value });
+    console.log('[FleetReport][UI] regenerate result', fleetReport.value);
+    fleetInitialized.value = true;
+  } finally {
+    isGeneratingReport.value = false;
+  }
 };
 
-const exportReport = (title: string) => {
-  const fileName = `${title}_${new Date().toISOString().split('T')[0]}.md`;
-  
-  const dummyContent = `
-# VISION INTELLIGENCE | 安全审计报告
-> **生成时间**: ${new Date().toLocaleString()}
-> **审计对象**: ${title}
-> **安全等级**: TOP SECRET (机密)
+const ensureFleetReportLoaded = async (forceGenerate = false) => {
+  if (isGeneratingReport.value) return;
+  console.log('[FleetReport][UI] ensure load', { forceGenerate, rangeType: fleetReportType.value, initialized: fleetInitialized.value });
+  if (forceGenerate) {
+    await generateReport();
+    return;
+  }
+  const latest = await fetchLatestFleetReport(fleetReportType.value);
+  console.log('[FleetReport][UI] latest for range', { rangeType: fleetReportType.value, latest });
+  if (latest) {
+    fleetReport.value = latest;
+    if (latest.modelName) selectedModel.value = latest.modelName;
+    fleetInitialized.value = true;
+    return;
+  }
+  await generateReport();
+};
 
----
-
-## 1. 执行摘要 (Executive Summary)
-本报告由 **Vision Intelligence AI Auditor** 引擎自动生成。基于多维实时遥测数据与卷积神经网络分析，对目标对象进行了深度安全基准对标。
-
-## 2. 核心数据发现
-*   **综合合规率**: 稳定处于监控基准线以上。
-*   **异常偏离度**: 极低，未检测到系统性风险。
-*   **行为特征**: 驾驶专注度高，疲劳反馈阈值正常。
-
-## 3. 审计结论
-建议维持当前的监控频率，无需人工干预。
-
----
-*© 2026 Vision Intelligence Safety Systems*
-  `;
-  const blob = new Blob([dummyContent], { type: 'text/markdown' });
+const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  a.click();
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
   URL.revokeObjectURL(url);
+};
+
+const renderArchivePdf = async (archive: any) => {
+  const wrapper = document.createElement('div');
+  wrapper.style.position = 'fixed';
+  wrapper.style.left = '-99999px';
+  wrapper.style.top = '0';
+  wrapper.style.width = '1120px';
+  wrapper.style.background = '#ffffff';
+  wrapper.style.zIndex = '-1';
+
+  const markdownHtml = archive.reportMarkdown ? decorateInsightCards(marked.parse(archive.reportMarkdown) as string) : '<p>暂无报告内容。</p>';
+  wrapper.innerHTML = `
+    <div style="background:#ffffff;color:#0f172a;padding:48px 56px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+      <div style="padding-bottom:16px;display:flex;justify-content:space-between;gap:40px;align-items:flex-start;">
+        <div style="flex:1;padding-top:16px;">
+          <h1 style="margin:0;font-size:48px;line-height:1;font-weight:900;letter-spacing:-0.04em;">${archive.name}</h1>
+          <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;">
+            <span style="padding:6px 14px;background:#0f172a;color:#fff;font-size:10px;font-weight:900;letter-spacing:0.2em;">${archive.id}</span>
+            <span style="padding:6px 14px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:10px;font-weight:900;letter-spacing:0.2em;">风险：${archive.level}</span>
+            <span style="padding:6px 14px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:10px;font-weight:900;letter-spacing:0.2em;">违规 ${archive.totalViolations || 0} 条</span>
+          </div>
+        </div>
+        <div style="text-align:right;padding-top:8px;min-width:180px;">
+          <p style="margin:0;font-size:11px;font-weight:900;letter-spacing:0.3em;opacity:0.35;">综合评分</p>
+          <div style="margin-top:16px;font-size:72px;line-height:1;font-weight:900;font-style:italic;letter-spacing:-0.05em;color:${archive.score >= 90 ? '#10b981' : archive.score >= 70 ? '#f59e0b' : '#ef4444'};">${archive.score}</div>
+        </div>
+      </div>
+      <div style="padding:8px 0 0; font-size:15px; line-height:1.9; color:#475569;">
+        <div class="pdf-prose">${markdownHtml}</div>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(wrapper);
+  try {
+    const safeTitle = `${archive.name}_${archive.reportMonth || '月报'}`.replace(/[\\/:*?"<>|]/g, '-');
+    const canvas = await html2canvas(wrapper, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+      logging: false,
+      windowWidth: wrapper.scrollWidth,
+      windowHeight: wrapper.scrollHeight
+    });
+
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 10;
+    const contentWidth = pageWidth - margin * 2;
+    const contentHeight = pageHeight - margin * 2;
+    const imgWidth = contentWidth;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    let remainingHeight = imgHeight;
+    let positionY = margin;
+    const imageData = canvas.toDataURL('image/png');
+
+    pdf.addImage(imageData, 'PNG', margin, positionY, imgWidth, imgHeight, undefined, 'FAST');
+    remainingHeight -= contentHeight;
+
+    while (remainingHeight > 0) {
+      positionY = remainingHeight - imgHeight + margin;
+      pdf.addPage();
+      pdf.addImage(imageData, 'PNG', margin, positionY, imgWidth, imgHeight, undefined, 'FAST');
+      remainingHeight -= contentHeight;
+    }
+
+    return {
+      blob: pdf.output('blob'),
+      filename: `${safeTitle}.pdf`
+    };
+  } finally {
+    document.body.removeChild(wrapper);
+  }
+};
+
+const exportSelectedArchives = async () => {
+  const selected = driverArchives.value.filter(item => selectedArchives.value.includes(item.id));
+  if (!selected.length) {
+    alert('请先选择要导出的驾驶员报告。');
+    return;
+  }
+  isExportingPdfs.value = true;
+  try {
+    if (selected.length === 1) {
+      const archive = selected[0];
+      const detail = archive.reportMarkdown ? archive : (isDriver.value ? archive : mapArchiveItem(await fetchMonthlyReportDetail(archive.rawId)));
+      const { blob, filename } = await renderArchivePdf(detail);
+      downloadBlob(blob, filename);
+      return;
+    }
+
+    const zip = new JSZip();
+    for (const archive of selected) {
+      const detail = archive.reportMarkdown ? archive : (isDriver.value ? archive : mapArchiveItem(await fetchMonthlyReportDetail(archive.rawId)));
+      const { blob, filename } = await renderArchivePdf(detail);
+      zip.file(filename, blob);
+    }
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    downloadBlob(zipBlob, `驾驶员月报批量导出_${new Date().toISOString().split('T')[0]}.zip`);
+  } catch (error) {
+    console.error('Batch ZIP export failed:', error);
+    alert('批量导出失败，请稍后重试。');
+  } finally {
+    isExportingPdfs.value = false;
+  }
+};
+
+const exportReport = async (title: string) => {
+  if (isExportingPdfs.value) return;
+  if (selectedDriverInArchive.value) {
+    isExportingPdfs.value = true;
+    try {
+      const detail = selectedDriverInArchive.value.reportMarkdown
+        ? selectedDriverInArchive.value
+        : mapArchiveItem(await fetchMonthlyReportDetail(selectedDriverInArchive.value.rawId));
+      const { blob, filename } = await renderArchivePdf(detail);
+      downloadBlob(blob, filename);
+    } catch (error) {
+      console.error('Driver report PDF export failed:', error);
+      alert('PDF 导出失败，请稍后重试。');
+    } finally {
+      isExportingPdfs.value = false;
+    }
+    return;
+  }
+
+  const printableRoot = document.querySelector('.report-print-root') as HTMLElement | null;
+  if (!printableRoot) {
+    alert('未找到可导出的报告内容。');
+    return;
+  }
+
+  try {
+    const safeTitle = title.replace(/[\\/:*?"<>|]/g, '-');
+    const canvas = await html2canvas(printableRoot, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+      logging: false,
+      windowWidth: printableRoot.scrollWidth,
+      windowHeight: printableRoot.scrollHeight
+    });
+
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 10;
+    const contentWidth = pageWidth - margin * 2;
+    const contentHeight = pageHeight - margin * 2;
+    const imgWidth = contentWidth;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    let remainingHeight = imgHeight;
+    let positionY = margin;
+    const imageData = canvas.toDataURL('image/png');
+
+    pdf.addImage(imageData, 'PNG', margin, positionY, imgWidth, imgHeight, undefined, 'FAST');
+    remainingHeight -= contentHeight;
+
+    while (remainingHeight > 0) {
+      positionY = remainingHeight - imgHeight + margin;
+      pdf.addPage();
+      pdf.addImage(imageData, 'PNG', margin, positionY, imgWidth, imgHeight, undefined, 'FAST');
+      remainingHeight -= contentHeight;
+    }
+
+    pdf.save(`${safeTitle}_${new Date().toISOString().split('T')[0]}.pdf`);
+  } catch (error) {
+    console.error('PDF export failed:', error);
+    alert('PDF 导出失败，请稍后重试。');
+  }
 };
 
 const printReport = () => {
@@ -327,9 +636,33 @@ const shareReport = async (title: string) => {
   }
 };
 
-onMounted(() => {
+const loadOverview = async () => {
+  const overview = await fetchSecurityReportOverview();
+  hubStats.value = { published: overview.published, unread: overview.unread };
+  unreadDrivers.value = overview.unreadDrivers;
+};
+
+onMounted(async () => {
+  await loadOverview();
+  await loadArchives();
+  if (internalActiveSubTab.value === 'fleet') {
+    await ensureFleetReportLoaded(false);
+  } else {
+    await loadFleetReport();
+  }
   if (internalActiveSubTab.value === 'hub') initMirrorChart();
   window.addEventListener('resize', () => mirrorChart?.resize());
+});
+
+watch(() => props.activeSubTab, async (tab) => {
+  internalActiveSubTab.value = tab;
+  if (tab === 'hub') {
+    nextTick(() => initMirrorChart());
+    return;
+  }
+  if (tab === 'fleet') {
+    await ensureFleetReportLoaded(false);
+  }
 });
 
 onUnmounted(() => mirrorChart?.dispose());
@@ -343,19 +676,53 @@ onUnmounted(() => mirrorChart?.dispose());
        <!-- 数据概览 -->
        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
           <div v-for="stat in [
-            { label: '已发布智能报告总量', value: hubStats.published, unit: '份', icon: FileText, color: 'text-slate-900' },
-            { label: '未处理人数', value: hubStats.unread, unit: '人', icon: Users, color: 'text-amber-500' },
-            { label: '本月报告数', value: 328, unit: '份', icon: Calendar, color: 'text-blue-500' },
-            { label: '本年报告数', value: '4,120', unit: '份', icon: TrendingUp, color: 'text-emerald-500' }
+            { label: '已发布智能报告总量', value: hubStats.published, unit: '份', icon: FileText, color: 'text-slate-900', type: 'default' },
+            { label: '未处理人数', value: hubStats.unread, unit: '人', icon: Users, color: 'text-amber-500', type: 'default' },
+            { label: '上月报告数', value: currentMonthReportCount, unit: '份', icon: Calendar, color: 'text-blue-500', type: 'publish' },
+            { label: '当前模型', value: selectedModel, unit: '', icon: TrendingUp, color: 'text-emerald-500', type: 'model' }
           ]" :key="stat.label" :class="['pt-6 px-8 pb-8 rounded-3xl border relative overflow-hidden shadow-sm flex flex-col justify-between h-36 transition-all duration-500 hover:border-current group', themeClasses.surface, themeClasses.border]">
              <div class="relative z-10" :class="stat.color">
                 <span class="text-[13px] font-black uppercase tracking-[0.1em] opacity-40">{{ stat.label }}</span>
-                <div class="flex items-baseline gap-6 mt-4">
+                <div v-if="stat.type === 'model'" class="mt-4 relative z-20">
+                   <div :class="[
+                     'inline-flex items-center min-w-[220px] rounded-[1.15rem] border px-4 py-3 transition-all duration-500 shadow-sm backdrop-blur-md',
+                     currentTheme === 'snow'
+                       ? 'bg-white/90 border-slate-200 hover:border-emerald-300 shadow-slate-200/60'
+                       : currentTheme === 'obsidian'
+                       ? 'bg-slate-900/65 border-white/12 hover:border-blue-400/45 shadow-black/30'
+                       : 'bg-blue-950/35 border-blue-300/20 hover:border-cyan-300/45 shadow-blue-950/20'
+                   ]">
+                      <select v-model="selectedModel" :class="[
+                        'w-full text-[15px] font-black outline-none border-none cursor-pointer pr-8 appearance-none transition-colors',
+                        currentTheme === 'snow'
+                          ? 'bg-transparent text-slate-900'
+                          : currentTheme === 'obsidian'
+                          ? 'bg-slate-900 text-slate-100'
+                          : 'bg-slate-950 text-blue-50'
+                      ]">
+                         <option v-for="model in modelOptions" :key="model" :value="model">{{ model }}</option>
+                      </select>
+                      <div :class="['pointer-events-none ml-3', currentTheme === 'snow' ? 'opacity-50 text-slate-500' : currentTheme === 'obsidian' ? 'opacity-70 text-slate-300' : 'opacity-80 text-cyan-200']">
+                         <ChevronRight :size="16" class="rotate-90" />
+                      </div>
+                   </div>
+                </div>
+                <div v-else class="mt-4 flex items-end justify-between gap-4">
+                   <div class="flex items-baseline gap-6">
                    <div class="text-5xl font-black font-mono italic tracking-tight transition-transform group-hover:scale-105 duration-500">{{ stat.value }}</div>
                    <span class="text-base font-black opacity-30">{{ stat.unit }}</span>
                 </div>
+                   <button
+                     v-if="stat.type === 'publish' && !isDriver"
+                     @click="publishMonthlyReports"
+                     :disabled="isPublishingMonthlyReports"
+                     class="rounded-2xl px-4 py-2 text-sm font-black text-white shadow-lg transition-all hover:scale-[1.03] disabled:cursor-not-allowed disabled:opacity-60"
+                     :class="isPublishingMonthlyReports ? 'bg-slate-400' : 'bg-blue-600 hover:bg-blue-500'"
+                   >
+                     {{ isPublishingMonthlyReports ? '发布中...' : '发布' }}
+                   </button>
              </div>
-             <!-- Decorative Background Icon -->
+             </div>
              <div class="absolute -right-4 -bottom-4 opacity-[0.05] scale-150 rotate-12 transition-transform group-hover:rotate-0 duration-700" :class="stat.color">
                 <component :is="stat.icon" :size="100" />
              </div>
@@ -419,10 +786,13 @@ onUnmounted(() => mirrorChart?.dispose());
                 </div>
                 <div :class="['flex items-center gap-0.5 rounded-[2rem] p-1 border', 
                    currentTheme === 'snow' ? 'bg-white border-slate-200' : 'bg-black/10 border-white/5']">
-                   <div class="relative group/date flex items-center gap-2 px-4 py-2 hover:bg-emerald-500/5 rounded-full transition-colors cursor-pointer">
-                      <Calendar :size="14" class="opacity-30 group-hover/date:text-emerald-400" />
-                      <span class="text-[12px] font-black min-w-[80px] text-center">{{ archiveMonth || '未选择' }}</span>
-                      <input v-model="archiveMonth" type="month" class="absolute inset-0 opacity-0 cursor-pointer z-10 outline-none focus:ring-0" />
+                   <div :class="['flex items-center gap-2 px-4 py-2 rounded-full transition-colors border', archiveMonth ? 'border-emerald-300/40 bg-emerald-500/5' : 'border-transparent hover:bg-emerald-500/5']">
+                      <Calendar :size="14" class="opacity-30" :class="archiveMonth ? 'text-emerald-500 opacity-100' : ''" />
+                      <select v-model="archiveMonth" :class="['bg-transparent border-none text-[12px] font-black min-w-[120px] text-center outline-none focus:ring-0 cursor-pointer appearance-none', currentTheme === 'snow' ? 'text-slate-700' : 'text-slate-100']">
+                         <option value="">全部月份</option>
+                         <option v-for="month in archiveMonthOptions" :key="month" :value="month.replace('.', '-')">{{ month }}</option>
+                      </select>
+                      <button v-if="archiveMonth" @click.stop="archiveMonth = ''" class="w-5 h-5 rounded-full bg-emerald-500/10 text-emerald-600 text-[10px] font-black hover:bg-emerald-500/20 transition-all">×</button>
                    </div>
                    <div class="w-px h-4 bg-current opacity-5 mx-1"></div>
                    <div class="flex items-center gap-2 px-4 py-2 hover:bg-emerald-500/5 rounded-full transition-colors group">
@@ -436,13 +806,13 @@ onUnmounted(() => mirrorChart?.dispose());
                    </div>
                 </div>
                 <div class="flex items-center gap-1.5 ml-2 pr-1">
-                   <button @click="archiveSearchQuery = ''; archiveMonth = '2026-04'; archiveLevel = 'all'" 
+                   <button @click="archiveSearchQuery = ''; archiveMonth = ''; archiveLevel = 'all'" 
                       :class="['p-3.5 rounded-full border transition-all', 
                          currentTheme === 'snow' ? 'bg-slate-50 border-slate-200 text-slate-400 hover:text-emerald-600 hover:bg-white hover:border-emerald-200' : 'bg-white/5 border border-white/5 text-white/20 hover:bg-white/10 hover:text-white']">
                       <FilterX :size="18" />
                    </button>
-                   <button class="px-8 py-3.5 bg-emerald-600 text-white rounded-full font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-emerald-600/20 hover:bg-emerald-500 transition-all hover:scale-105 active:scale-95 outline-none">
-                      批量导出
+                   <button @click="exportSelectedArchives" :disabled="isExportingPdfs" class="px-8 py-3.5 bg-emerald-600 text-white rounded-full font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-emerald-600/20 hover:bg-emerald-500 transition-all hover:scale-105 active:scale-95 outline-none disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100">
+                      {{ isExportingPdfs ? '导出中...' : '批量导出' }}
                    </button>
                 </div>
              </div>
@@ -470,27 +840,26 @@ onUnmounted(() => mirrorChart?.dispose());
                    <tbody class="divide-y border-white/5" :class="themeClasses.border">
                       <tr v-for="archive in paginatedArchives" :key="archive.id" 
                          class="group hover:bg-emerald-500/[0.06] cursor-pointer transition-all duration-300"
-                         @click="selectedDriverInArchive = archive">
+                         @click="openArchiveDetail(archive)">
                          <td class="px-8 py-7" @click.stop="toggleSelect(archive.id)">
                             <div class="w-5 h-5 rounded border-2 border-emerald-500/20 group-hover:border-emerald-500/40 flex items-center justify-center transition-all" :class="selectedArchives.includes(archive.id) ? 'border-emerald-500 bg-emerald-500/10' : ''">
                                <div v-if="selectedArchives.includes(archive.id)" class="w-2.5 h-2.5 bg-emerald-500 rounded-sm"></div>
                             </div>
                          </td>
                          <td class="px-8 py-7 text-center">
-                            <span class="text-[15px] font-mono font-black text-emerald-600/60 group-hover:text-emerald-500 transition-colors">{{ archive.date.substring(0, 7) }}</span>
+                            <span class="text-[15px] font-mono font-black text-emerald-600/60 group-hover:text-emerald-500 transition-colors">{{ archive.publishMonth }}</span>
                          </td>
                          <td class="px-8 py-7 text-center">
                             <div class="flex items-center justify-center gap-4">
                                <img :src="archive.avatar" class="w-12 h-12 rounded-2xl object-cover shadow-lg group-hover:rotate-3 transition-all grayscale group-hover:grayscale-0" />
                                <div class="text-left">
                                   <div class="text-base font-black tracking-tight">{{ archive.name }}</div>
-                                  <div class="text-[10px] font-mono opacity-30 mt-0.5 uppercase tracking-tighter">{{ archive.id }}</div>
                                </div>
                             </div>
                          </td>
                          <td class="px-8 py-7 text-center">
                             <span class="text-2xl font-mono font-black italic drop-shadow-sm" :class="archive.score >= 90 ? 'text-emerald-500' : (archive.score >= 70 ? 'text-amber-500' : 'text-rose-500')">
-                               {{ archive.score }}%
+                               {{ archive.score }}
                             </span>
                          </td>
                          <td class="px-8 py-7 text-center">
@@ -503,7 +872,7 @@ onUnmounted(() => mirrorChart?.dispose());
                             <div v-if="archive.id === 'REP-004'" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 text-rose-500 text-[11px] font-black animate-pulse">
                                <AlertCircle :size="12" /> 未读
                             </div>
-                            <span v-else class="text-[11px] font-bold opacity-30">{{ archive.date.split(' ')[0] }} <span class="opacity-40 ml-1">Read</span></span>
+                            <span v-else class="text-[11px] font-bold opacity-30">{{ archive.viewedTime }}</span>
                          </td>
                          <td class="px-8 py-7 text-center">
                             <div class="flex items-center justify-center">
@@ -554,7 +923,7 @@ onUnmounted(() => mirrorChart?.dispose());
              <div class="flex items-center gap-3">
                 <button @click="printReport" class="p-2 rounded-lg hover:bg-black/5 opacity-40 hover:opacity-100 transition-all text-black"><Printer :size="16" /></button>
                 <button @click="shareReport(selectedDriverInArchive.name + ' 安全档案')" class="p-2 rounded-lg hover:bg-black/5 opacity-40 hover:opacity-100 transition-all text-black"><Share2 :size="16" /></button>
-                <button @click="exportReport(selectedDriverInArchive.name + ' 安全档案')" class="px-5 py-2 bg-emerald-600 text-white rounded-lg text-[11px] font-black uppercase hover:scale-105 active:scale-95 transition-all shadow-lg border border-white/10">导出 PDF</button>
+                <button @click="exportReport(selectedDriverInArchive.name + ' 安全档案')" :disabled="isExportingPdfs" class="px-5 py-2 bg-emerald-600 text-white rounded-lg text-[11px] font-black uppercase hover:scale-105 active:scale-95 transition-all shadow-lg border border-white/10 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100">{{ isExportingPdfs ? '导出中...' : '导出 PDF' }}</button>
              </div>
           </div>
           <div v-else class="flex items-center justify-between px-6 py-4 border-b shrink-0 bg-white/50 backdrop-blur-md" :class="themeClasses.border">
@@ -565,69 +934,66 @@ onUnmounted(() => mirrorChart?.dispose());
                 <div class="h-4 w-px bg-current opacity-10"></div>
                 <div class="flex flex-col">
                    <span class="text-[10px] font-black opacity-30 uppercase tracking-widest">月度安全报告</span>
-                   <span class="text-xs font-bold">2026年04月 综合安全审计报告</span>
+                   <span class="text-xs font-bold">{{ monthlyReportTitle }}</span>
                 </div>
              </div>
              <div class="flex items-center gap-3">
                 <button @click="printReport" class="p-2 rounded-lg hover:bg-black/5 opacity-40 hover:opacity-100 transition-all text-black"><Printer :size="16" /></button>
-                <button @click="shareReport('2026年04月月度安全报告')" class="p-2 rounded-lg hover:bg-black/5 opacity-40 hover:opacity-100 transition-all text-black"><Share2 :size="16" /></button>
-                <button @click="exportReport('2026年04月月度安全报告')" class="px-5 py-2 bg-blue-600 text-white rounded-lg text-[11px] font-black uppercase hover:scale-105 active:scale-95 transition-all shadow-lg border border-white/10">导出报告</button>
+                <button @click="shareReport(monthlyReportTitle)" class="p-2 rounded-lg hover:bg-black/5 opacity-40 hover:opacity-100 transition-all text-black"><Share2 :size="16" /></button>
+                <button @click="exportReport(monthlyReportTitle)" :disabled="isExportingPdfs" :class="['px-5 py-2 text-white rounded-lg text-[11px] font-black uppercase hover:scale-105 active:scale-95 transition-all shadow-lg border border-white/10 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100', currentTheme === 'snow' ? 'bg-sky-700' : 'bg-blue-500']">{{ isExportingPdfs ? '导出中...' : '导出报告' }}</button>
              </div>
           </div>
-          <div :class="['flex-1 overflow-y-auto no-scrollbar py-12', currentTheme === 'snow' ? 'bg-[#fafafa]' : 'bg-black/40']">
-             <div :class="['max-w-[1000px] min-w-[700px] mx-auto shadow-2xl border min-h-[1200px] p-24 relative overflow-hidden transition-all duration-700', 
-                           currentTheme === 'snow' ? 'bg-white border-slate-200 text-slate-900' : 'bg-slate-900 border-white/10 text-slate-100']">
-                <div class="space-y-12">
-                   <div :class="['flex justify-between items-start border-b pb-12 mb-12', 
-                                 currentTheme === 'snow' ? 'border-slate-100' : 'border-white/5']">
-                      <div class="flex gap-10">
-                         <img :src="selectedDriverInArchive.avatar" :class="['w-32 h-32 rounded-2xl object-cover shadow-xl border-4', 
-                                                                             currentTheme === 'snow' ? 'border-slate-50' : 'border-white/5']" />
-                         <div class="space-y-4">
-                            <h1 :class="['text-4xl font-bold tracking-tight text-left', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']">{{ selectedDriverInArchive.name }}</h1>
+          <div :class="['flex-1 overflow-y-auto no-scrollbar py-0', currentTheme === 'snow' ? 'bg-white' : 'bg-slate-900']">
+             <div :class="['max-w-[1240px] mx-auto px-0']">
+                <div class="report-print-root monthly-report-shell" :class="['shadow-2xl min-h-[1200px] relative overflow-hidden transition-all duration-700', currentTheme === 'snow' ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100']">
+                   <div class="relative px-16 py-8 md:px-20 md:py-8">
+                      <div class="space-y-10">
+                         <div :class="['pb-4', currentTheme === 'snow' ? 'border-slate-200/60' : 'border-white/8']">
+                            <div class="flex justify-between items-start gap-10">
+                               <div class="flex gap-8 items-start min-w-0 flex-1">
+                                  <img :src="selectedDriverInArchive.avatar" :class="['w-28 h-28 rounded-[2rem] object-cover shadow-xl border-4', currentTheme === 'snow' ? 'border-white' : 'border-white/10']" />
+                                  <div class="space-y-5 min-w-0 flex-1 pt-4">
+                                     <div class="space-y-3">
+                                        <h1 :class="['text-5xl font-black tracking-[-0.04em] leading-none text-left', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']">{{ selectedDriverInArchive.name }}</h1>
+                                     </div>
                             <div class="flex flex-wrap gap-3">
-                               <span class="px-3 py-1 rounded bg-slate-900 text-white text-[10px] font-mono font-black uppercase tracking-widest">{{ selectedDriverInArchive.id }}</span>
-                               <span :class="['px-3 py-1 rounded text-[10px] font-black uppercase tracking-widest border', 
-                                             archiveLevel === 'safe' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 
-                                             archiveLevel === 'medium' ? 'bg-amber-50 text-amber-700 border-amber-100' : 
-                                             'bg-rose-50 text-rose-700 border-rose-100']">状态：{{ selectedDriverInArchive.level }}</span>
-                               <span :class="['px-3 py-1 rounded text-[10px] font-black uppercase tracking-widest border', 
-                                             currentTheme === 'snow' ? 'bg-slate-100 text-slate-500' : 'bg-white/5 text-white/40']">分值：{{ selectedDriverInArchive.score }}%</span>
+                                        <span class="px-3.5 py-1.5 rounded-full bg-slate-900 text-white text-[10px] font-mono font-black uppercase tracking-[0.2em] shadow-sm">{{ selectedDriverInArchive.id }}</span>
+                                        <span :class="['px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em] border shadow-sm', selectedDriverInArchive.level === '安全' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : selectedDriverInArchive.level === '中风险' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-rose-50 text-rose-700 border-rose-100']">风险：{{ selectedDriverInArchive.level }}</span>
+                                        <span :class="['px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em] border', currentTheme === 'snow' ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-white/5 text-white/50 border-white/10']">违规 {{ selectedDriverInArchive.totalViolations || 0 }} 条</span>
                             </div>
-                            <p class="text-[11px] font-medium opacity-40 font-mono italic">REPORT TIMESTAMP: {{ selectedDriverInArchive.date }}</p>
                          </div>
                       </div>
+                               <div class="shrink-0 text-right pt-2">
+                                  <p class="text-[11px] font-black uppercase tracking-[0.3em] opacity-35">综合评分</p>
+                                  <div :class="['mt-4 text-7xl font-black italic tracking-[-0.05em] leading-none', selectedDriverInArchive.score >= 90 ? 'text-emerald-500' : selectedDriverInArchive.score >= 70 ? 'text-amber-500' : 'text-rose-500']">{{ selectedDriverInArchive.score }}</div>
                    </div>
-                   <div class="flex-1 leading-relaxed space-y-16 text-[15px]">
-                      <section>
-                         <h2 :class="['text-xl font-bold mb-8 flex items-center gap-3', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']"><span class="text-emerald-500 font-mono italic">#</span> 驾驶行为深度解构</h2>
-                         <p class="opacity-80 leading-7 mb-8 indent-8">{{ selectedDriverInArchive.summary || `驾驶行为状态被研判为 【${selectedDriverInArchive.level}】。` }}</p>
-                         <div class="grid grid-cols-3 gap-6 text-center">
-                            <div v-for="(val, key) in {'专注度': '98%', '疲劳度': '2%', '违规数': '0'}" :key="key" 
-                                  :class="['p-6 rounded-2xl border flex flex-col items-center gap-2', 
-                                           currentTheme === 'snow' ? 'bg-slate-50 border-slate-100' : 'bg-white/5 border-white/5']">
-                               <span class="text-[10px] font-black opacity-40 uppercase tracking-widest">{{ key }}</span>
-                               <span :class="['text-xl font-mono font-bold', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']">{{ val }}</span>
+                            </div>
+                         </div>
+
+                         <div :class="['px-8 py-2 md:px-14 md:py-3', currentTheme === 'snow' ? 'bg-white' : 'bg-slate-900/72']">
+                            <div class="flex-1 leading-relaxed text-[15px]">
+                               <section class="animate-fade-in-up">
+                                  <div v-if="monthlyMarkdownHtml" 
+                                       :class="[
+                                         'prose prose-slate max-w-none leading-9 text-[17px] monthly-prose', 
+                                         currentTheme === 'snow' 
+                                           ? 'prose-headings:text-slate-900 prose-headings:font-black prose-p:text-slate-600 prose-li:text-slate-600 prose-strong:text-slate-900' 
+                                           : 'prose-invert prose-headings:text-white prose-headings:font-black prose-p:text-slate-300 prose-li:text-slate-300 prose-strong:text-white'
+                                       ]" 
+                                       v-html="monthlyMarkdownHtml"></div>
+                                  <div v-else :class="['px-10 py-24 text-center opacity-60 flex flex-col items-center gap-8', currentTheme === 'snow' ? 'bg-white' : 'bg-black/40']">
+                                     <div class="w-24 h-24 bg-sky-500/8 flex items-center justify-center">
+                                        <FileSearch :size="40" class="opacity-20" />
+                                     </div>
+                                     <div class="space-y-3">
+                                        <p class="text-base font-black tracking-[0.2em] uppercase">深度研报生成中</p>
+                                        <p class="text-[12px] opacity-40 max-w-md mx-auto">当前数据库中暂无该月报正文。请通过“发布”功能，让 AI 为您解析海量驾驶行为数据，构建多维度的安全风险画像。</p>
                             </div>
                          </div>
                       </section>
-                      <section>
-                         <h2 :class="['text-xl font-bold mb-8 flex items-center gap-3', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']"><span class="text-emerald-500 font-mono italic">##</span> 近期核心风险预警</h2>
-                         <div class="space-y-4">
-                            <div v-for="risk in ['长时中度疲劳风险倾向', '头部大幅度偏离', '夜间高频生理性眨眼']" :key="risk" 
-                                  :class="['flex items-center gap-6 p-6 rounded-2xl border group transition-all', 
-                                           currentTheme === 'snow' ? 'bg-white border-slate-100' : 'bg-white/5 border-white/5']">
-                               <div class="w-2 h-2 rounded-full bg-amber-400"></div>
-                               <span class="text-[14px] font-medium opacity-80">{{ risk }}</span>
-                               <span class="ml-auto text-[10px] font-bold opacity-20 uppercase tracking-widest">TELEMETRY DETECTED</span>
                             </div>
                          </div>
-                      </section>
-                      <section :class="['opacity-20 border-t pt-12 flex justify-between items-center text-[10px] font-mono', 
-                                       currentTheme === 'snow' ? 'border-slate-100' : 'border-white/5']">
-                         <span>© 2026 Vision Intelligence Safety Systems</span>
-                         <span>CONFIDENTIAL DOCUMENT</span>
-                      </section>
+                      </div>
                    </div>
                 </div>
              </div>
@@ -638,48 +1004,72 @@ onUnmounted(() => mirrorChart?.dispose());
     <!-- 3. 车队详细报告主体 -->
     <div v-else-if="internalActiveSubTab === 'fleet'" class="flex-1 flex flex-col h-full overflow-hidden animate-fade-in relative pb-10">
        <div class="flex items-center justify-between px-6 py-4 border-b shrink-0 bg-white/50 backdrop-blur-md" :class="themeClasses.border">
-          <div class="flex gap-1 p-1 bg-black/5 rounded-xl">
-             <button v-for="t in [{id: 'day', label: '今日'}, {id: 'week', label: '本周'}, {id: 'month', label: '月度'}, {id: 'year', label: '年度'}]" :key="t.id" @click="handleFleetTypeChange(t.id as any)" :class="['px-5 py-1.5 rounded-lg text-[11px] font-black transition-all italic tracking-wider', fleetReportType === t.id ? 'bg-white shadow-sm text-rose-600' : 'opacity-40']">{{ t.label }}</button>
+          <div class="flex gap-1 p-1 bg-black/5">
+             <button v-for="t in [{id: 'day', label: '今日'}, {id: 'week', label: '本周'}, {id: 'month', label: '月度'}, {id: 'year', label: '年度'}]" :key="t.id" @click="handleFleetTypeChange(t.id as any)" :class="['px-5 py-1.5 text-[11px] font-black transition-all italic tracking-wider', fleetReportType === t.id ? 'bg-white shadow-sm text-rose-600' : 'opacity-40']">{{ t.label }}</button>
           </div>
           <div class="flex items-center gap-3">
-             <button @click="printReport" class="p-2 rounded-lg hover:bg-black/5 opacity-40 text-black"><Printer :size="16" /></button>
-             <button @click="shareReport(generatedFleetReport.title)" class="p-2 rounded-lg hover:bg-black/5 opacity-40 text-black"><Share2 :size="16" /></button>
-             <button @click="generateReport" class="px-5 py-2 bg-black text-white rounded-lg text-[11px] font-black uppercase hover:scale-105 active:scale-95 transition-all shadow-lg border border-white/10 outline-none">重新生成审计</button>
+             <div class="hidden md:flex items-center gap-2 px-3 py-2 bg-rose-500/5 border border-rose-500/10 text-rose-600">
+                <Sparkles :size="14" />
+                <span class="text-[10px] font-black uppercase tracking-[0.2em]">{{ selectedModel }}</span>
           </div>
+             <button @click="printReport" class="p-2 rounded-lg hover:bg-black/5 opacity-40 hover:opacity-100 transition-all text-black"><Printer :size="16" /></button>
+             <button @click="shareReport(generatedFleetReport.title)" class="p-2 rounded-lg hover:bg-black/5 opacity-40 hover:opacity-100 transition-all text-black"><Share2 :size="16" /></button>
+             <button @click="generateReport" :class="['px-4 py-2 rounded-xl text-[11px] font-black tracking-[0.12em] transition-all shadow-sm border', currentTheme === 'snow' ? 'bg-white text-slate-900 border-slate-200 hover:border-sky-300 hover:text-sky-700' : 'bg-white/8 text-white border-white/12 hover:border-blue-300/45 hover:bg-white/12']">重新生成审计</button>
        </div>
-       <div :class="['flex-1 overflow-y-auto no-scrollbar py-12', currentTheme === 'snow' ? 'bg-[#fafafa]' : 'bg-black/40']">
-          <div v-if="isGeneratingReport" :class="['absolute inset-0 z-50 flex flex-col items-center justify-center space-y-8 animate-fade-in', 
-                                                  currentTheme === 'snow' ? 'bg-white/95' : 'bg-slate-900/95']">
-             <div class="w-16 h-16 border-2 border-rose-500/20 rounded-full border-t-rose-600 animate-spin"></div>
-             <p class="text-xs font-black uppercase tracking-[0.3em] text-rose-600">正在重组行为数据...</p>
           </div>
-          <div :class="['max-w-[1000px] min-w-[700px] mx-auto shadow-2xl border min-h-[1200px] p-24 flex flex-col transition-all duration-700', 
-                        currentTheme === 'snow' ? 'bg-white border-slate-200 text-slate-900' : 'bg-slate-900 border-white/10 text-slate-100']">
-             <div class="space-y-12">
-                <div :class="['space-y-8 border-b pb-12 mb-12', currentTheme === 'snow' ? 'border-slate-100' : 'border-white/5']">
-                   <h1 :class="['text-3xl font-bold tracking-tight leading-tight', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']">{{ generatedFleetReport.title }}</h1>
-                   <div class="grid grid-cols-4 gap-8">
-                      <div v-for="(val, label) in { '全域合规': generatedFleetReport.complianceRate, '审计次数': '2.4w', '风险拦截': generatedFleetReport.riskCount, '综合得分': '9.4' }" :key="label">
-                         <p class="text-[10px] font-bold opacity-40 uppercase tracking-widest mb-1">{{ label }}</p>
-                         <p class="text-lg font-mono font-bold tracking-tight">{{ val }}</p>
+       <div :class="['flex-1 overflow-y-auto no-scrollbar py-0', currentTheme === 'snow' ? 'bg-white' : 'bg-slate-900']">
+          <div v-if="isGeneratingReport" :class="['absolute inset-0 z-50 flex flex-col items-center justify-center space-y-8 animate-fade-in', currentTheme === 'snow' ? 'bg-white/95' : 'bg-slate-900/95']">
+             <div class="w-16 h-16 border-2 border-rose-500/20 border-t-rose-600 animate-spin"></div>
+             <p class="text-xs font-black uppercase tracking-[0.3em] text-rose-600">正在使用 {{ selectedModel }} 重组行为数据...</p>
                       </div>
+          <div class="max-w-[1240px] mx-auto px-0">
+             <div class="report-print-root" :class="['shadow-2xl min-h-[1200px] relative overflow-hidden transition-all duration-700', currentTheme === 'snow' ? 'bg-white text-slate-900' : 'bg-slate-900 text-slate-100']">
+                <div class="relative px-16 py-6 md:px-20 md:py-6">
+                   <div class="space-y-1">
+                      <div :class="['pb-2', currentTheme === 'snow' ? 'border-slate-200/60' : 'border-white/8']">
+                         <div class="flex justify-between items-start gap-10">
+                            <div class="space-y-5 min-w-0 flex-1 pt-4">
+                               <div class="space-y-3">
+                                  <h1 :class="['text-5xl font-black tracking-[-0.04em] leading-none text-left', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']">车队安全报告</h1>
                    </div>
+                               <div class="flex flex-wrap gap-3">
+                                  <span class="px-3.5 py-1.5 rounded-full bg-slate-900 text-white text-[10px] font-mono font-black uppercase tracking-[0.2em] shadow-sm">{{ fleetReportType.toUpperCase() }}</span>
+                                  <span :class="['px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em] border shadow-sm', generatedFleetReport.riskLevel === '低风险' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : generatedFleetReport.riskLevel === '中风险' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-rose-50 text-rose-700 border-rose-100']">风险：{{ generatedFleetReport.riskLevel }}</span>
+                                  <span :class="['px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em] border', currentTheme === 'snow' ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-white/5 text-white/50 border-white/10']">违规 {{ generatedFleetReport.totalViolations || 0 }} 条</span>
+                                  <span :class="['px-3.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em] border', currentTheme === 'snow' ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-white/5 text-white/50 border-white/10']">覆盖 {{ generatedFleetReport.totalDrivers || 0 }} 人</span>
                 </div>
-                <div class="leading-relaxed space-y-12 text-[15px] text-left">
-                   <section>
-                      <h2 :class="['text-xl font-bold mb-6 flex items-center gap-3', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']"><span class="text-rose-500 font-mono italic">#</span> 执行摘要</h2>
-                      <p class="opacity-80 leading-7 indent-8">{{ generatedFleetReport.executiveSummary }}</p>
-                   </section>
-                   <section>
-                      <h2 :class="['text-xl font-bold mb-6 flex items-center gap-3', currentTheme === 'snow' ? 'text-slate-900' : 'text-white']"><span class="text-rose-500 font-mono italic">##</span> 核心发现矩阵</h2>
-                      <div class="grid grid-cols-1 gap-6">
-                         <div v-for="finding in generatedFleetReport.keyFindings" :key="finding.tag" 
-                               :class="['p-6 rounded-xl border', currentTheme === 'snow' ? 'border-slate-100 bg-slate-50/50' : 'border-white/5 bg-white/5']">
-                            <span class="text-[10px] font-black px-2 py-0.5 rounded bg-slate-900 text-white uppercase tracking-widest mb-4 inline-block">{{ finding.tag }}</span>
-                            <p class="font-medium tracking-tight opacity-90">{{ finding.content }}</p>
+                            </div>
+                            <div class="shrink-0 text-right pt-2">
+                               <p class="text-[11px] font-black uppercase tracking-[0.3em] opacity-35">综合评分</p>
+                               <div :class="['mt-4 text-7xl font-black italic tracking-[-0.05em] leading-none', Number(generatedFleetReport.score) >= 90 ? 'text-emerald-500' : Number(generatedFleetReport.score) >= 70 ? 'text-amber-500' : 'text-rose-500']">{{ generatedFleetReport.score }}</div>
+                            </div>
+                         </div>
+                      </div>
+
+                      <div :class="['px-8 py-2 md:px-14 md:py-3', currentTheme === 'snow' ? 'bg-white' : 'bg-slate-900/72']">
+                         <div class="flex-1 leading-relaxed text-[15px]">
+                            <section class="animate-fade-in-up">
+                               <div v-if="fleetMarkdownHtml" 
+                                    :class="[
+                                      'prose prose-slate max-w-none leading-9 text-[17px] monthly-prose',
+                                      currentTheme === 'snow'
+                                        ? 'prose-headings:text-slate-900 prose-headings:font-black prose-p:text-slate-600 prose-li:text-slate-600 prose-strong:text-slate-900'
+                                        : 'prose-invert prose-headings:text-white prose-headings:font-black prose-p:text-slate-300 prose-li:text-slate-300 prose-strong:text-white'
+                                    ]"
+                                    v-html="fleetMarkdownHtml"></div>
+                               <div v-else :class="['px-10 py-24 text-center opacity-60 flex flex-col items-center gap-8', currentTheme === 'snow' ? 'bg-white' : 'bg-black/40']">
+                                  <div class="w-24 h-24 bg-sky-500/8 flex items-center justify-center">
+                                     <FileSearch :size="40" class="opacity-20" />
+                                  </div>
+                                  <div class="space-y-3">
+                                     <p class="text-base font-black tracking-[0.2em] uppercase">车队研报生成中</p>
+                                     <p class="text-[12px] opacity-40 max-w-md mx-auto">当前数据库中暂无该范围的车队报告正文。请通过“重新生成审计”功能，让 AI 基于当前时间范围构建车队风险画像。</p>
                          </div>
                       </div>
                    </section>
+                         </div>
+                      </div>
+                   </div>
                 </div>
              </div>
           </div>
@@ -692,11 +1082,177 @@ onUnmounted(() => mirrorChart?.dispose());
 .animate-fade-in {
   animation: fadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(30px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+:deep(.prose h1) {
+  font-size: 2.6rem;
+  line-height: 1.12;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  margin-top: 0;
+  margin-bottom: 1.8rem;
+}
+
+:deep(.prose h2) {
+  font-size: 1.55rem;
+  line-height: 1.35;
+  font-weight: 850;
+  margin-top: 3rem;
+  margin-bottom: 1.1rem;
+  padding-left: 1rem;
+  border-left: 4px solid rgb(14 116 144 / 0.72);
+}
+
+:deep(.prose-invert h2) {
+  border-left-color: rgb(96 165 250 / 0.95);
+}
+
+:deep(.prose h3) {
+  font-size: 1.2rem;
+  line-height: 1.55;
+  font-weight: 800;
+  margin-top: 2.1rem;
+  margin-bottom: 0.9rem;
+}
+
+:deep(.prose p) {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  line-height: 2.05;
+}
+
+:deep(.prose ul),
+:deep(.prose ol) {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  padding-left: 1.5rem;
+}
+
+:deep(.prose li) {
+  margin-top: 0.45rem;
+  margin-bottom: 0.45rem;
+  line-height: 1.95;
+}
+
+:deep(.prose strong) {
+  font-weight: 800;
+}
+
+:deep(.monthly-prose blockquote) {
+  border-left: none;
+}
+
+:deep(.monthly-prose .insight-card) {
+  border-left: none;
+  padding: 1.2rem 1.4rem;
+  border-radius: 1.25rem;
+  font-style: normal;
+  box-shadow: inset 0 0 0 1px rgb(148 163 184 / 0.12), 0 10px 30px rgb(15 23 42 / 0.04);
+}
+
+:deep(.monthly-prose .insight-card--info) {
+  background: linear-gradient(180deg, rgb(248 250 252 / 0.96), rgb(241 245 249 / 0.92));
+}
+
+:deep(.monthly-prose .insight-card--good) {
+  background: linear-gradient(180deg, rgb(236 253 245 / 0.98), rgb(220 252 231 / 0.96));
+  box-shadow: inset 0 0 0 1px rgb(16 185 129 / 0.16), 0 10px 30px rgb(16 185 129 / 0.06);
+}
+
+:deep(.monthly-prose .insight-card--warn) {
+  background: linear-gradient(180deg, rgb(255 251 235 / 0.98), rgb(254 243 199 / 0.96));
+  box-shadow: inset 0 0 0 1px rgb(245 158 11 / 0.16), 0 10px 30px rgb(245 158 11 / 0.06);
+}
+
+:deep(.monthly-prose .insight-card--danger) {
+  background: linear-gradient(180deg, rgb(254 242 242 / 0.98), rgb(254 226 226 / 0.96));
+  box-shadow: inset 0 0 0 1px rgb(239 68 68 / 0.16), 0 10px 30px rgb(239 68 68 / 0.06);
+}
+
+:deep(.prose blockquote) {
+  border-left: none;
+  background: linear-gradient(180deg, rgb(248 250 252 / 0.96), rgb(241 245 249 / 0.92));
+  padding: 1.2rem 1.4rem;
+  border-radius: 1.25rem;
+  font-style: normal;
+  box-shadow: inset 0 0 0 1px rgb(148 163 184 / 0.12), 0 10px 30px rgb(15 23 42 / 0.04);
+}
+
+:deep(.monthly-prose.prose-invert .insight-card--info) {
+  background: linear-gradient(180deg, rgb(30 41 59 / 0.82), rgb(15 23 42 / 0.86));
+  box-shadow: inset 0 0 0 1px rgb(148 163 184 / 0.14), 0 10px 30px rgb(0 0 0 / 0.14);
+}
+
+:deep(.monthly-prose.prose-invert .insight-card--good) {
+  background: linear-gradient(180deg, rgb(6 78 59 / 0.42), rgb(20 83 45 / 0.34));
+  box-shadow: inset 0 0 0 1px rgb(16 185 129 / 0.22), 0 10px 30px rgb(16 185 129 / 0.06);
+}
+
+:deep(.monthly-prose.prose-invert .insight-card--warn) {
+  background: linear-gradient(180deg, rgb(120 53 15 / 0.36), rgb(113 63 18 / 0.3));
+  box-shadow: inset 0 0 0 1px rgb(245 158 11 / 0.22), 0 10px 30px rgb(245 158 11 / 0.05);
+}
+
+:deep(.monthly-prose.prose-invert .insight-card--danger) {
+  background: linear-gradient(180deg, rgb(127 29 29 / 0.34), rgb(127 29 29 / 0.26));
+  box-shadow: inset 0 0 0 1px rgb(239 68 68 / 0.22), 0 10px 30px rgb(239 68 68 / 0.05);
+}
+
+:deep(.prose blockquote p:first-child) {
+  margin-top: 0;
+}
+
+:deep(.prose blockquote p:last-child) {
+  margin-bottom: 0;
+}
+
+:deep(.prose hr) {
+  margin-top: 2.5rem;
+  margin-bottom: 2.5rem;
+  opacity: 0.3;
+}
+
+:deep(.monthly-prose table) {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+}
+
+:deep(.monthly-prose thead tr) {
+  border-bottom: 1px solid rgb(148 163 184 / 0.25);
+}
+
+:deep(.monthly-prose tbody tr) {
+  border-bottom: 1px solid rgb(148 163 184 / 0.12);
+}
+
+:deep(.monthly-prose th),
+:deep(.monthly-prose td) {
+  text-align: left;
+  padding: 0.8rem 0.65rem;
+}
+
+:deep(.monthly-prose code) {
+  border-radius: 0.5rem;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.92em;
+  background: rgb(148 163 184 / 0.12);
 }
 </style>

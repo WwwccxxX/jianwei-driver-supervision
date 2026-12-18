@@ -1,0 +1,34 @@
+<view class="reports-page" wx:if="{{report}}">
+  <view class="hero-panel">
+    <view class="hero-title">安全报告</view>
+    <view class="hero-sub">按月查看报告，仅保留本月 / 本年 / 全部</view>
+  </view>
+
+  <view class="filter-bar report-filter-bar">
+    <view class="filter-chip {{filter === 'month' ? 'active' : ''}}" data-value="month" bindtap="setFilter">本月</view>
+    <view class="filter-chip {{filter === 'year' ? 'active' : ''}}" data-value="year" bindtap="setFilter">本年</view>
+    <view class="filter-chip {{filter === 'all' ? 'active' : ''}}" data-value="all" bindtap="setFilter">全部</view>
+  </view>
+
+  <view class="vio-head"><text>报告记录</text><text>查看详情</text></view>
+  <view class="report-row" wx:if="{{!reportList.length}}">
+    <view>
+      <view class="row-id">暂无报告</view>
+      <view class="row-meta">当前驾驶员还没有生成月度安全报告</view>
+    </view>
+    <view class="row-right">
+      <view class="row-status">空</view>
+      <view class="row-score">--</view>
+    </view>
+  </view>
+  <view class="report-row" wx:for="{{reportList}}" wx:key="id" data-item="{{item}}" bindtap="openDetail">
+    <view>
+      <view class="row-id">{{item.reportTitle || item.reportMonth}}</view>
+      <view class="row-meta">月报 · {{item.reportMonth}}</view>
+    </view>
+    <view class="row-right">
+      <view class="row-status">{{item.readStatus === 1 ? '已读' : '未读'}}</view>
+      <view class="row-score">{{item.avgSessionScore == null ? '--' : item.avgSessionScore}}分</view>
+    </view>
+  </view>
+</view>

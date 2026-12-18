@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { Box, Wind, Cloud, Bell } from 'lucide-vue-next';
+import { Box, Wind, Cloud, Bell, UserRound } from 'lucide-vue-next';
 import { useTheme, type Theme } from '../../composables/useTheme';
 import { useAnnouncements } from '../../composables/useAnnouncements';
 import { useAuth } from '../../composables/useAuth';
@@ -18,6 +18,7 @@ const emit = defineEmits(['update:activeSubTab', 'toggleAnnouncements']);
 const { currentTheme, themes, themeClasses } = useTheme();
 const { unreadCount, refreshUnreadCount } = useAnnouncements();
 const { currentUser } = useAuth();
+const unavailableAvatar = ref<string | null>(null);
 const currentTime = ref(new Date().toLocaleTimeString('zh-CN', { hour12: false }));
 
 const themeIcons: Record<string, any> = { Box, Wind, Cloud };
@@ -88,7 +89,8 @@ onMounted(() => {
                 <span :class="['text-[9px] font-mono opacity-30 uppercase', themeClasses.text]">{{ roleStatus || `账号: ${currentUser?.username || 'N/A'}` }}</span>
              </div>
              <div :class="['w-10 h-10 border rounded-xl p-0.5 overflow-hidden transition-all group-hover:scale-105', themeClasses.border]">
-                <img :src="currentUser?.avatarUrl || 'https://picsum.photos/seed/face/80/80'" alt="Avatar" class="w-full h-full object-cover rounded-[10px] grayscale group-hover:grayscale-0 transition-all duration-700" />
+                <img v-if="currentUser?.avatarUrl && currentUser.avatarUrl !== unavailableAvatar" :src="currentUser.avatarUrl" @error="unavailableAvatar = currentUser?.avatarUrl ?? null" alt="用户头像" class="w-full h-full object-cover rounded-[10px] grayscale group-hover:grayscale-0 transition-all duration-700" />
+                <UserRound v-else class="w-full h-full p-1.5 opacity-70" aria-label="默认头像" />
              </div>
           </div>
         </div>

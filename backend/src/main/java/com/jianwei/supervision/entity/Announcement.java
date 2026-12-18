@@ -18,8 +18,6 @@ public class Announcement {
     private String type;
     private String authorName;
     private Long publisherId;
-    private Integer targetRole;
-    private Long targetUserId;
     private Integer isPinned;
     private Integer status;
     private LocalDateTime publishTime;

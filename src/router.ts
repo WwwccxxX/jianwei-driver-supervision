@@ -2,14 +2,37 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import Landing from './views/Landing.vue';
 import Login from './views/Login.vue';
 import Admin from './views/Admin.vue';
+import { getCurrentUser } from './api/auth';
+import { readCachedUser } from './composables/useAuth';
+
+const h5Routes: RouteRecordRaw = {
+  path: '/h5',
+  component: () => import('./views/h5/H5Layout.vue'),
+  children: [
+    { path: '', redirect: '/h5/login' },
+    { path: 'login', component: () => import('./views/h5/H5Login.vue') },
+    { path: 'home', component: () => import('./views/h5/H5Home.vue') },
+    { path: 'announcements', component: () => import('./views/h5/H5Announcements.vue') },
+    { path: 'trips', component: () => import('./views/h5/H5Trips.vue') },
+    { path: 'violations', component: () => import('./views/h5/H5Violations.vue') },
+    { path: 'playback', component: () => import('./views/h5/H5Playback.vue') },
+    { path: 'reports', component: () => import('./views/h5/H5Reports.vue') },
+    { path: 'report-detail', component: () => import('./views/h5/H5ReportDetail.vue') },
+    { path: 'profile', component: () => import('./views/h5/H5Profile.vue') },
+    { path: 'monitor', component: () => import('./views/h5/H5Monitor.vue') },
+  ]
+};
 
 const routes: RouteRecordRaw[] = [
   { path: '/', component: Landing },
   { path: '/login', component: Login },
-  { 
-    path: '/admin', 
+  h5Routes,
+  { path: '/login', redirect: '/h5/login' },
+  { path: '/h5/monitor', component: () => import('./views/h5/H5Monitor.vue') },
+  {
+    path: '/admin',
     component: Admin,
-    meta: { requiresAuth: true, roles: [1, 2] },
+    meta: { requiresAuth: true, roles: [2] },
     redirect: '/admin/monitor',
     children: [
       { path: 'monitor', component: () => import('./views/admin/MonitorOverview.vue') },
@@ -60,24 +83,58 @@ const router = createRouter({
   },
 });
 
-router.beforeEach((to) => {
+let validatedToken = '';
+
+const clearLocalAuth = () => {
+  validatedToken = '';
+  localStorage.removeItem('jw_token');
+  localStorage.removeItem('jw_user');
+};
+
+const resolveHomeByRole = (role: number) => {
+  if (role === 3) return '/driver';
+  if (role === 1) return '/super-admin';
+  return '/admin';
+};
+
+const ensureAuthenticatedUser = async () => {
   const token = localStorage.getItem('jw_token');
-  const rawUser = localStorage.getItem('jw_user');
-  const user = rawUser ? JSON.parse(rawUser) : null;
+  const cachedUser = readCachedUser();
+  if (!token || !cachedUser) {
+    clearLocalAuth();
+    return null;
+  }
+
+  if (validatedToken === token) {
+    return cachedUser;
+  }
+
+  try {
+    const freshUser = await getCurrentUser();
+    localStorage.setItem('jw_user', JSON.stringify(freshUser));
+    validatedToken = token;
+    return freshUser;
+  } catch {
+    clearLocalAuth();
+    return null;
+  }
+};
+
+router.beforeEach(async (to) => {
+  const user = await ensureAuthenticatedUser();
+
   if (to.meta.requiresAuth) {
-    if (!token || !user) return '/login';
+    if (!user) return '/login';
     const roles = to.meta.roles as number[] | undefined;
     if (roles && !roles.includes(user.role)) {
-      if (user.role === 3) return '/driver';
-      if (user.role === 1) return '/super-admin';
-      return '/admin';
+      return resolveHomeByRole(user.role);
     }
   }
-  if (to.path === '/login' && token && user) {
-    if (user.role === 3) return '/driver';
-    if (user.role === 1) return '/super-admin';
-    return '/admin';
+
+  if (to.path === '/login' && user) {
+    return resolveHomeByRole(user.role);
   }
+
   return true;
 });
 

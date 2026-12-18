@@ -23,5 +23,26 @@ Thumbs.db
 .env.local
 
 # Videos (不要提交大视频)
+public/picture/2.jpg
 public/videos/*.mp4
 *.mp4
+.env.*
+!.env.example
+.run/
+runtime-data/
+.venv/
+__pycache__/
+*.pyc
+*.pem
+*.key
+*.pfx
+*.crt
+*.p12
+*.jks
+*.dpapi
+project.private.config.json
+*.zip
+*.rar
+*.7z
+*.iml
+*.class

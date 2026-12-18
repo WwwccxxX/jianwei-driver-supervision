@@ -1,0 +1,9 @@
+# Keep original file bytes for the regression checks.
+*.py -text
+*.java -text
+*.pt binary
+*.pth binary
+*.pth.tar binary
+*.mp3 binary
+*.jpg binary
+*.png binary

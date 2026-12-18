@@ -6,6 +6,8 @@ import com.jianwei.supervision.dto.auth.AdminApplyRequest;
 import com.jianwei.supervision.dto.auth.LoginRequest;
 import com.jianwei.supervision.dto.auth.ReviewAdminApplyRequest;
 import com.jianwei.supervision.dto.auth.SendVerifyCodeRequest;
+import com.jianwei.supervision.dto.auth.UpdateCurrentUserRequest;
+import com.jianwei.supervision.dto.auth.ChangePasswordRequest;
 import com.jianwei.supervision.service.AuthService;
 import com.jianwei.supervision.vo.auth.AdminApplyListItemVO;
 import com.jianwei.supervision.vo.auth.AdminApplyResponse;
@@ -44,6 +46,18 @@ public class AuthController {
     @GetMapping("/me")
     public ApiResponse<CurrentUserResponse> me() {
         return ApiResponse.success(authService.currentUser(UserContextHolder.getUserId()));
+    }
+
+    @PutMapping("/me")
+    public ApiResponse<Object> updateMe(@RequestBody UpdateCurrentUserRequest request) {
+        authService.updateCurrentUser(UserContextHolder.getUserId(), request);
+        return ApiResponse.success();
+    }
+
+    @PostMapping("/change-password")
+    public ApiResponse<Object> changePassword(@RequestBody ChangePasswordRequest request) {
+        authService.changePassword(UserContextHolder.getUserId(), request);
+        return ApiResponse.success();
     }
 
     @PostMapping("/logout")

@@ -1,0 +1,39 @@
+<view class="monitor-page">
+  <view class="camera-stage">
+    <view class="stage-badge">{{running ? '监控中' : '准备中'}}</view>
+    <button class="end-inline" wx:if="{{running}}" bindtap="endDriving" loading="{{actionLoading}}">结束行程</button>
+    <button class="end-inline" wx:else bindtap="startDriving" loading="{{actionLoading}}">开始行程</button>
+
+    <camera wx:if="{{cameraAuthorized}}" class="camera-area" device-position="front" flash="off"></camera>
+    <view wx:else class="camera-area camera-placeholder">
+      <view>摄像头未接入</view>
+      <view class="camera-tip">{{cameraError}}</view>
+      <button class="camera-btn" bindtap="requestCameraPermission">授权摄像头</button>
+    </view>
+
+    <view class="score-float">安全分 {{safetyScore}}</view>
+    <view class="time-float">{{durationMinutes || 0}} min</view>
+  </view>
+
+  <view class="monitor-tip-card">
+    <view class="monitor-tip-title">实时传输说明</view>
+    <view class="monitor-tip-text">{{uploadTip}}</view>
+    <view class="monitor-tip-text">当前行程开始/结束会自动保存到后端，违规卡片使用实时接口数据，不再接 websocket。</view>
+  </view>
+
+  <view class="record-head"><text>违规记录</text><text>{{currentAlert ? '最新告警' : '暂无'}}</text></view>
+  <view class="alert-row" wx:if="{{currentAlert}}">
+    <view>
+      <view class="alert-title">{{currentAlert.type}}</view>
+      <view class="alert-text">{{currentAlert.voiceText}}</view>
+    </view>
+    <view class="alert-level">{{currentAlert.level}}</view>
+  </view>
+
+  <view class="modal-mask" wx:if="{{showAlertModal}}" bindtap="closeAlertModal"></view>
+  <view class="alert-modal" wx:if="{{showAlertModal && currentAlert}}">
+    <view class="alert-modal-title">检测到违规提醒</view>
+    <view class="alert-modal-text">{{currentAlert.voiceText}}</view>
+    <button class="close-btn" bindtap="closeAlertModal">我知道了</button>
+  </view>
+</view>

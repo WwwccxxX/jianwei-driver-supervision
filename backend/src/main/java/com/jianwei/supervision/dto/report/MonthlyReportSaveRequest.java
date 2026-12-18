@@ -12,11 +12,9 @@ public class MonthlyReportSaveRequest {
     private String reportMonth;
     @NotBlank(message = "报告标题不能为空")
     private String reportTitle;
-    private String reportSummary;
-    private String avgSessionScore;
     private Integer totalViolations;
-    private String reportJson;
+    private String reportMarkdown;
     private String pdfUrl;
-    private Integer generateStatus;
-    private Integer pushStatus;
+    private Integer readStatus;
+    private String readTime;
 }

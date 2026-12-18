@@ -1,0 +1,55 @@
+<view class="profile-page" wx:if="{{profile}}">
+  <view class="profile-top">
+    <view class="avatar-wrap" bindtap="uploadAvatar">
+      <view class="avatar-circle">驾</view>
+    </view>
+    <view class="profile-name">{{profile.name}}</view>
+    <view class="profile-sub">{{profile.vehiclePlate}} · {{profile.gender}} · {{profile.age}}岁</view>
+    <view class="profile-sub">累计 {{profile.totalTrips}} 趟 · 违规 {{profile.totalViolations}} 次 · {{profile.safetyProfileStatus === 'ready' ? '画像已生成' : '画像计算中'}}</view>
+  </view>
+
+  <view class="profile-shell">
+    <view class="box-head">
+      <view class="box-title">个人信息</view>
+      <view class="action-links">
+        <view class="box-link" bindtap="toggleEdit">{{editing ? '完成修改' : '修改信息'}}</view>
+        <view wx:if="{{editing}}" class="box-link" bindtap="togglePasswordEdit">{{changingPassword ? '取消密码修改' : '修改密码'}}</view>
+      </view>
+    </view>
+
+    <view class="info-row"><text>姓名</text><input class="inline-input" disabled="{{!editing}}" value="{{form.realName}}" bindinput="onRealNameInput" /></view>
+    <view class="info-row"><text>手机号</text><input class="inline-input" disabled="{{!editing}}" value="{{form.phone}}" bindinput="onPhoneInput" /></view>
+    <view class="info-row"><text>邮箱</text><input class="inline-input" disabled="{{!editing}}" value="{{form.email}}" bindinput="onEmailInput" /></view>
+    <view class="info-row"><text>准驾车型</text><text>{{profile.licenseType}}</text></view>
+    <view class="info-row"><text>最近登录</text><text>{{profile.lastLogin || '暂无记录'}}</text></view>
+    <view class="info-row"><text>地址</text><input class="inline-input" disabled="{{!editing}}" value="{{form.address}}" bindinput="onAddressInput" /></view>
+
+    <button wx:if="{{editing}}" class="save-btn" loading="{{saving}}" bindtap="saveProfile">保存资料</button>
+
+    <view wx:if="{{changingPassword && editing}}" class="edit-panel password-panel">
+      <view class="edit-title">修改密码</view>
+      <view class="form-row"><text class="form-label">原密码</text><input password class="form-input" value="{{passwordForm.oldPassword}}" bindinput="onOldPasswordInput" placeholder="请输入原密码" /></view>
+      <view class="form-row"><text class="form-label">新密码</text><input password class="form-input" value="{{passwordForm.newPassword}}" bindinput="onNewPasswordInput" placeholder="请输入新密码" /></view>
+      <view class="form-row"><text class="form-label">确认新密码</text><input password class="form-input" value="{{passwordForm.confirmPassword}}" bindinput="onConfirmPasswordInput" placeholder="请再次输入新密码" /></view>
+      <button class="save-btn" loading="{{saving}}" bindtap="changePassword">确认修改</button>
+    </view>
+
+    <view class="doc-divider">
+      <view class="divider-title">证件资料</view>
+    </view>
+    <view class="doc-row doc-upload-row" wx:for="{{profile.documents}}" wx:key="name">
+      <view>
+        <text>{{item.name}}</text>
+        <view class="doc-url" wx:if="{{item.fileUrl}}">{{item.fileUrl}}</view>
+      </view>
+      <view class="doc-actions">
+        <text class="doc-status">{{item.uploaded ? '已上传' : '待上传'}}</text>
+        <view class="doc-upload-btn" data-name="{{item.name}}" bindtap="uploadDoc">上传</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="logout-wrap">
+    <button class="logout-btn" bindtap="handleLogout">退出登录</button>
+  </view>
+</view>

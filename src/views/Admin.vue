@@ -105,7 +105,7 @@ watch(currentMainTab, (newTab) => {
         :title="currentTitle"
         :subTabs="currentSubTabs"
         v-model:activeSubTab="activeSubTab"
-        role-name="系统管理员"
+        role-name="监管员"
         role-status="安全节点: ADM-X"
         @toggleAnnouncements="isAnnouncementsOpen = true"
       />
@@ -140,7 +140,7 @@ watch(currentMainTab, (newTab) => {
           <span class="hidden xl:block">© [2026] 见微</span>
           <div :class="['h-4 w-[1px] hidden xl:block', themeClasses.border]"></div>
           <span class="font-bold flex items-center gap-2">
-            <Maximize2 :size="12" /> 管理员端
+            <Maximize2 :size="12" /> 监管员端
           </span>
         </div>
       </footer>

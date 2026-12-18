@@ -1,0 +1,9 @@
+.login-page { min-height: 100vh; padding: 120rpx 36rpx 48rpx; background: radial-gradient(circle at top, #dbeafe 0%, #eef4ff 32%, #f8fbff 62%, #ffffff 100%); box-sizing: border-box; }
+.hero-shell { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 44rpx; }
+.brand-mark { font-size: 80rpx; font-weight: 700; color: #0f172a; letter-spacing: 8rpx; font-family: "STKaiti", "KaiTi", serif; }
+.brand-sub { margin-top: 18rpx; font-size: 30rpx; font-weight: 600; color: #2563eb; font-family: "Noto Serif SC", "STSong", serif; letter-spacing: 4rpx; }
+.brand-desc { margin-top: 18rpx; color: #64748b; font-size: 24rpx; line-height: 1.8; max-width: 520rpx; }
+.login-card { border-radius: 32rpx; box-shadow: 0 24rpx 60rpx rgba(37, 99, 235, 0.08); }
+.hint { margin-bottom: 18rpx; color: #64748b; font-size: 22rpx; line-height: 1.7; }
+.input { background: #f3f6fb; border-radius: 20rpx; padding: 24rpx; margin-bottom: 20rpx; }
+button { margin-top: 20rpx; }

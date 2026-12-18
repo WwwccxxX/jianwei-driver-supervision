@@ -1,16 +1,28 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue';
-import { 
-  Search, Sparkles, Newspaper, MessageSquare, 
-  ArrowRight, Calendar, Globe, Zap, 
-  CheckCircle2, Info, Share2, Bookmark,
-  RotateCcw, Send, Bot, User, Filter,
-  TrendingUp, Clock, ExternalLink, Loader2, ShieldAlert,
-  ChevronRight, BookmarkPlus, ThumbsUp, MoreHorizontal,
-  ChevronLeft, Command, Heart, LayoutGrid, Plus
+import { ref, onMounted, nextTick, watch } from 'vue';
+import {
+  Sparkles,
+  Newspaper,
+  MessageSquare,
+  ArrowRight,
+  Globe,
+  Share2,
+  RotateCcw,
+  Send,
+  Bot,
+  User,
+  TrendingUp,
+  Loader2,
+  ChevronLeft,
+  ThumbsUp,
+  Command,
+  Plus,
 } from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
 import VueMarkdown from 'vue-markdown-render';
+import { fetchSmartNews, streamSmartNews } from '../../api/news';
+import { listChatSessions, askAiChat, type AiChatSessionVO, type AiChatMessageVO } from '../../api/aiChat';
+import type { SmartNewsData, SmartNewsLink } from '../../api/types';
 
 const props = defineProps<{
   activeSubTab: string;
@@ -20,134 +32,126 @@ const emit = defineEmits(['update:activeSubTab']);
 
 const { themeClasses, currentTheme } = useTheme();
 
-// --- LOGIC STATE ---
+const DEFAULT_NEWS_QUERY = ' ';
+const NEWS_KEYWORDS = ['新闻', '推送', '定时', '今日', '动态', '资讯', '行业'];
+
 const query = ref('');
 const isProcessing = ref(false);
 const activeBranch = ref<'A' | 'B' | null>(null);
 
-// --- BRANCH A DATA (NEWS) ---
 const newsDetail = ref('');
 const newsSummary = ref('');
-const newsLinks = ref<any[]>([]);
+const newsLinks = ref<SmartNewsLink[]>([]);
+const latestNewsPayload = ref<SmartNewsData | null>(null);
 
-// --- BRANCH B DATA (CHAT) ---
-const chatHistory = ref<{ role: 'ai' | 'user'; content: string }[]>([]);
-const chatSessions = ref<{ id: string; title: string; messages: { role: 'ai' | 'user'; content: string }[] }[]>([]);
-const activeSessionId = ref<string | null>(null);
+const chatSessions = ref<AiChatSessionVO[]>([]);
+const currentSessionId = ref<number | null>(null);
+const chatHistory = ref<AiChatMessageVO[]>([]);
 const isHistorySidebarOpen = ref(true);
 const chatScrollRef = ref<HTMLElement | null>(null);
 
-const newsKeywords = ["新闻", "推送", "定时", "今日", "动态", "资讯", "行业", "新规", "整治"];
+const normalizeInput = (value?: string) => value?.trim() ?? '';
+const isNewsIntent = (input: string) => !input || NEWS_KEYWORDS.some((keyword) => input.includes(keyword));
+const buildRequestQuery = (input: string, preferNews: boolean) => (!input && preferNews ? DEFAULT_NEWS_QUERY : input);
+const buildDisplayQuery = (input: string, preferNews: boolean) => (!input && preferNews ? ' ' : input);
 
-const processRequest = async (overrideQuery?: string) => {
-  if (isProcessing.value) return;
-  
-  const input = overrideQuery || query.value.trim();
-  if (!input && !overrideQuery && !activeBranch.value) return;
-  
-  isProcessing.value = true;
-  
-  // Logic: Branch A if contains keywords or specific news query or empty at start
-  const isNews = newsKeywords.some(k => input.includes(k)) || (input.length === 0 && !activeBranch.value) || props.activeSubTab === 'smart-feed';
-  
-  if (isNews && props.activeSubTab === 'smart-feed') {
-    activeBranch.value = 'A';
-    
-    // Simulate API Response
-    setTimeout(() => {
-      newsSummary.value = "2026年4月起，全国交通执法进入AI全域智能监管阶段，重点整治分心驾驶。分心驾驶行为全国统一处罚标准，普通道路记 3分，高速公路/城市快速路记 9分，罚款 20-200元。AI智能抓拍设备全国联网约 320万套，实现 24小时自动识别分心驾驶等行为。";
-      
-      newsDetail.value = `### 📜 分心驾驶：全国统一处罚标准
+const applyNewsPayload = (payload?: SmartNewsData | null, fallbackContent = '') => {
+  if (!payload) {
+    newsDetail.value = fallbackContent;
+    newsSummary.value = fallbackContent.length > 120 ? `${fallbackContent.slice(0, 120)}...` : fallbackContent;
+    newsLinks.value = [];
+    return;
+  }
+  latestNewsPayload.value = payload;
+  newsSummary.value = payload.summary || newsSummary.value || fallbackContent;
+  newsDetail.value = payload.detail || fallbackContent || newsDetail.value;
+  newsLinks.value = payload.links || [];
+};
 
-根据现行法规，分心驾驶的处罚标准全国统一，不存在地区差异。
-
-**1. 违法行为认定**
-- **法律定义**：驾驶时不得有拨打接听手持电话、观看电视等妨碍安全驾驶的行为。
-- **常见情形**：
-  - 手持手机接打电话、发微信、刷视频、玩游戏。
-  - 低头操作导航、点外卖、扫码支付。
-  - 弯腰捡拾物品、与乘客激烈交谈等导致注意力明显转移的行为。
-
-**2. 处罚标准**
-- **罚款**：20-200元。
-- **记分**：
-  - **普通道路**：记 **3分**。
-  - **高速公路/城市快速路**：记 **9分**。
-
----
-
-### 📈 2026年4月整治重点：AI智能抓拍
-
-自2026年4月1日起，全国交通执法进入“AI全域智能监管、全年常态化严管”阶段，分心驾驶是重点整治对象。
-
-- **AI抓拍设备**：全国已联网约320万套4K高清+AI智能抓拍设备，覆盖高速、城市道路、乡村公路等。
-- **执法特点**：通过4K超高清、红外夜视等技术，AI能清晰识别车内驾驶员是否手持手机，并自动生成证据链。
-
----
-
-### 💡 安全驾驶实用建议
-
-为避免被罚并保障安全，建议养成以下习惯：
-
-- **提前准备**：上车前将手机固定在支架上，并提前设置好导航。
-- **使用免提**：如需通话，尽量使用车载蓝牙、耳机或免提功能。
-- **安全停车**：若需长时间操作手机，务必将车辆停放在安全区域后再进行。`;
-
-      newsLinks.value = [
-        { title: "2026 交通新规全面落地：深度解读 AI 执法细则", url: "#", source: "搜索引擎", date: "2026.04.22" },
-        { title: "4月1日起出行新规落地！开车坐车必看这些变化", url: "#", source: "懂车帝", date: "2026.04.18" },
-        { title: "AI智能抓拍系统全国联网，分心驾驶无所遁形", url: "#", source: "行业观察", date: "2026.04.16" },
-        { title: "4月1日起交通新规来了！车主骑手速查，别再被罚", url: "#", source: "懂车帝", date: "2026.04.15" },
-        { title: "交通管理部：二季度将重点整治货运车辆违规行为", url: "#", source: "新华网", date: "2026.04.14" },
-        { title: "2026年4月1日起，出行全品类新规落地汇总", url: "#", source: "懂车帝", date: "2026.04.12" },
-        { title: "自动驾驶车辆事故责任认定指南（2026试行版）", url: "#", source: "法律中枢", date: "2026.04.10" },
-        { title: "未来出行报：低空飞行交通管控系统开启测试", url: "#", source: "科技资讯", date: "2026.04.08" }
-      ];
-      isProcessing.value = false;
-    }, 1200);
-  } else {
-    activeBranch.value = 'B';
-    emit('update:activeSubTab', 'ai-consultant');
-    
-    // Start session if history is empty
-    if (chatHistory.value.length === 0) {
-      const newId = Date.now().toString();
-      chatSessions.value.unshift({
-        id: newId,
-        title: input,
-        messages: []
-      });
-      activeSessionId.value = newId;
-    }
-
-    chatHistory.value.push({ role: 'user', content: input });
-    query.value = '';
-    
-    setTimeout(() => {
-      const response = `针对您提出的 **“${input}”**，作为您的 AI 驾驶顾问，我建议：\n\n1. **风险识别**：识别潜在分心因子，如电子设备、车内饰品或乘客干扰。\n2. **合规审查**：检查现有载具配置是否符合 2026 年最新分心驾驶监管标准。\n3. **实时修正**：建议调整座舱内的预警阀值，确保护系统在复杂路况下的灵敏度，并在必要时启用驾驶专注辅助模式。\n\n您需要我为您生成一份更详细的专项安全风险分析报告吗？`;
-      
-      chatHistory.value.push({ role: 'ai', content: response });
-      
-      // Update session backup
-      if (chatSessions.value.length > 0) {
-        chatSessions.value[0].messages = [...chatHistory.value];
-      }
-      
-      scrollToBottom();
-      isProcessing.value = false;
-    }, 1500);
+const loadChatSessions = async () => {
+  try {
+    chatSessions.value = await listChatSessions();
+  } catch (error) {
+    console.error('Failed to load chat sessions:', error);
   }
 };
 
-const selectSession = (session: any) => {
-  activeSessionId.value = session.id;
-  chatHistory.value = [...session.messages];
+const loadSessionMessages = (session: AiChatSessionVO) => {
+  currentSessionId.value = session.id;
+  chatHistory.value = session.messages || [];
   scrollToBottom();
 };
 
+const processRequest = async (overrideQuery?: string) => {
+  if (isProcessing.value) return;
+
+  const input = normalizeInput(overrideQuery ?? query.value);
+  const preferNews = props.activeSubTab === 'smart-feed' || isNewsIntent(input);
+  const requestQuery = buildRequestQuery(input, preferNews);
+  const displayQuery = buildDisplayQuery(input, preferNews);
+
+  isProcessing.value = true;
+
+  if (preferNews && props.activeSubTab === 'smart-feed') {
+    activeBranch.value = 'A';
+    latestNewsPayload.value = null;
+    newsSummary.value = '';
+    newsDetail.value = '';
+    newsLinks.value = [];
+
+    try {
+      let streamed = '';
+      let streamedPayload: SmartNewsData | null = null;
+
+      await streamSmartNews(requestQuery, (payload) => {
+        if (payload.type !== 'reply') {
+          return;
+        }
+
+        if (payload.data) {
+          streamedPayload = payload.data as SmartNewsData;
+          applyNewsPayload(streamedPayload, streamedPayload.detail || streamed);
+        }
+
+        streamed += payload.content || '';
+        if (!streamedPayload) {
+          newsDetail.value = streamed;
+          newsSummary.value = streamed.length > 120 ? `${streamed.slice(0, 120)}...` : streamed;
+        }
+      });
+
+      const response = await fetchSmartNews(requestQuery);
+      applyNewsPayload(response, streamed);
+      query.value = '';
+    } finally {
+      isProcessing.value = false;
+    }
+    return;
+  }
+
+  activeBranch.value = 'B';
+  try {
+    const response = await askAiChat({
+      sessionId: currentSessionId.value || undefined,
+      content: displayQuery,
+    });
+    
+    currentSessionId.value = response.sessionId;
+    chatHistory.value = [...chatHistory.value, response.userMessage, response.aiMessage];
+    
+    emit('update:activeSubTab', 'ai-consultant');
+    query.value = '';
+    
+    await loadChatSessions();
+    scrollToBottom();
+  } finally {
+    isProcessing.value = false;
+  }
+};
+
 const startNewChat = () => {
+  currentSessionId.value = null;
   chatHistory.value = [];
-  activeSessionId.value = null;
 };
 
 const scrollToBottom = async () => {
@@ -155,14 +159,22 @@ const scrollToBottom = async () => {
   if (chatScrollRef.value) {
     chatScrollRef.value.scrollTo({
       top: chatScrollRef.value.scrollHeight,
-      behavior: 'smooth'
+      behavior: 'smooth',
     });
   }
 };
 
-onMounted(() => {
+watch(() => props.activeSubTab, async (newTab) => {
+  if (newTab === 'ai-consultant') {
+    await loadChatSessions();
+  }
+});
+
+onMounted(async () => {
   if (props.activeSubTab === 'smart-feed' && !newsDetail.value) {
-    processRequest("今日交通资讯推送");
+    processRequest(DEFAULT_NEWS_QUERY);
+  } else if (props.activeSubTab === 'ai-consultant') {
+    await loadChatSessions();
   }
 });
 </script>
@@ -229,10 +241,6 @@ onMounted(() => {
                                <VueMarkdown :source="newsDetail" />
                             </div>
                          </div>
-                         <div class="px-10 py-4 bg-black/5 flex justify-between items-center text-[9px] font-bold opacity-30 uppercase tracking-[0.2em] shrink-0 border-t border-white/5">
-                            <span>NEURAL CORE · VERIFIED</span>
-                            <span>2026.04.22</span>
-                         </div>
                       </div>
 
                       <div v-if="!isProcessing && !newsDetail" class="h-full flex flex-col items-center justify-center border-2 border-dashed border-white/5 rounded-[2.5rem] opacity-20">
@@ -248,7 +256,7 @@ onMounted(() => {
                             相关讯息推荐
                          </h3>
                          <div class="flex-1 overflow-y-auto p-8 custom-scrollbar space-y-4">
-                            <a v-for="(link, idx) in newsLinks" :key="idx" href="#" 
+                            <a v-for="(link, idx) in newsLinks" :key="idx" :href="link.url || '#'" target="_blank" rel="noopener noreferrer"
                                class="group p-5 rounded-2xl border border-white/5 hover:border-blue-500/20 hover:bg-blue-500/5 transition-all flex flex-col gap-3 bg-black/[0.02]">
                                <div class="flex items-center justify-between">
                                   <span class="text-[8px] font-black uppercase tracking-widest text-blue-500/60">{{ link.source }}</span>
@@ -281,20 +289,19 @@ onMounted(() => {
                      </button>
                   </div>
                   <div class="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar">
-                     <button 
-                        v-for="session in chatSessions" 
-                        :key="session.id"
-                        @click="selectSession(session)"
-                        :class="['w-full text-left p-4 rounded-2xl text-xs font-bold truncate transition-all', 
-                                activeSessionId === session.id 
-                                  ? (currentTheme === 'snow' ? 'bg-blue-50 text-blue-600 border border-blue-100 shadow-sm' : 'bg-blue-500/20 text-blue-400 border border-blue-500/30 shadow-lg shadow-blue-500/5') 
-                                  : 'hover:bg-white/5 opacity-40 hover:opacity-100']">
-                        {{ session.title }}
-                     </button>
                      <div v-if="chatSessions.length === 0" class="py-20 text-center opacity-10 flex flex-col items-center gap-2">
                         <MessageSquare :size="24" />
                         <span class="text-[9px] font-black uppercase tracking-widest">暂无记录</span>
                      </div>
+                     <button 
+                        v-for="session in chatSessions" 
+                        :key="session.id"
+                        @click="loadSessionMessages(session)"
+                        :class="['w-full text-left p-4 rounded-2xl text-xs font-bold transition-all hover:bg-white/5', 
+                                 currentSessionId === session.id ? 'bg-blue-500/10 opacity-100' : 'opacity-60 hover:opacity-100']">
+                        <div class="truncate">{{ session.title }}</div>
+                        <div class="text-[9px] opacity-40 mt-1">{{ session.lastMessageTime }}</div>
+                     </button>
                   </div>
                </div>
              </transition>
@@ -354,45 +361,65 @@ onMounted(() => {
                 </div>
 
                 <!-- Chat History -->
-                <div v-else class="max-w-3xl mx-auto space-y-20 py-10">
-                   <div v-for="(msg, idx) in chatHistory" :key="idx" :class="['flex gap-8 group', msg.role === 'user' ? 'justify-end' : '']">
-                      <!-- AI Icon -->
-                      <div v-if="msg.role === 'ai'" class="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-lg shadow-blue-600/20 mt-1">
-                         <Bot :size="18" />
+                <div v-else class="max-w-4xl mx-auto space-y-6 py-10">
+                   <div v-for="(msg, idx) in chatHistory" :key="idx" :class="['flex gap-6 group animate-fade-in', msg.role === 'user' ? 'justify-end' : 'justify-start']">
+                      <!-- AI Avatar (Left) -->
+                      <div v-if="msg.role === 'ai'" class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-lg shadow-blue-500/30 mt-1">
+                         <Bot :size="20" />
                       </div>
 
-                      <!-- Content Flow (Smaller text, polished) -->
-                      <div class="flex-1 space-y-4 max-w-2xl">
+                      <!-- Message Bubble -->
+                      <div :class="['max-w-[75%] space-y-1', msg.role === 'user' ? 'items-end' : 'items-start']">
+                         <!-- Role Label -->
+                         <div :class="['flex items-center gap-2 text-[9px] font-black uppercase tracking-widest opacity-40', msg.role === 'user' ? 'justify-end' : 'justify-start']">
+                            <User v-if="msg.role === 'user'" :size="10" />
+                            <span>{{ msg.role === 'user' ? '您' : 'AI 助手' }}</span>
+                         </div>
+
+                         <!-- Message Content -->
                          <div :class="[
-                            'text-[15px] md:text-[16px] leading-[1.8] font-medium tracking-wide',
+                            'text-[15px] leading-[1.7] font-medium tracking-wide transition-all',
                             msg.role === 'user' 
-                              ? (currentTheme === 'snow' ? 'p-6 rounded-[2rem] bg-slate-100 text-slate-800' : 'p-6 rounded-[2rem] bg-white/5 border border-white/10 text-white') 
-                              : (currentTheme === 'snow' ? 'text-slate-700' : 'text-slate-200')
+                              ? (currentTheme === 'snow' 
+                                  ? 'p-4 rounded-[1.5rem] rounded-tr-md bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-500/20' 
+                                  : 'p-4 rounded-[1.5rem] rounded-tr-md bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/20') 
+                              : (currentTheme === 'snow' 
+                                  ? 'p-5 rounded-[1.5rem] rounded-tl-md bg-white border-2 border-slate-200 text-slate-800 shadow-lg' 
+                                  : 'p-5 rounded-[1.5rem] rounded-tl-md bg-white/5 backdrop-blur-sm border border-white/10 text-slate-100 shadow-lg')
                          ]">
-                            <div v-if="msg.role === 'user'" class="flex items-center gap-2 mb-2 opacity-20 text-[9px] font-black uppercase tracking-widest">
-                               <User :size="10" /> Driver Input
-                            </div>
                             <VueMarkdown v-if="msg.role === 'ai'" :source="msg.content" />
                             <span v-else>{{ msg.content }}</span>
-
-                            <!-- Gemini Style Sub-Actions -->
-                            <div v-if="msg.role === 'ai'" class="mt-8 flex items-center gap-8 opacity-0 group-hover:opacity-40 transition-all">
-                               <button class="text-[9px] font-black uppercase tracking-widest flex items-center gap-2 hover:text-blue-500"><ThumbsUp :size="12" /> Helpful</button>
-                               <button class="text-[9px] font-black uppercase tracking-widest flex items-center gap-2 hover:text-blue-500 group/retry"><RotateCcw :size="12" class="group-hover/retry:rotate-180 transition-transform duration-500" /> Retry</button>
-                               <button class="text-[9px] font-black uppercase tracking-widest flex items-center gap-2 hover:text-blue-500"><Share2 :size="12" /> Export</button>
-                            </div>
                          </div>
+
+                         <!-- AI Actions -->
+                         <div v-if="msg.role === 'ai'" class="flex items-center gap-6 px-2 opacity-0 group-hover:opacity-60 transition-all">
+                            <button class="text-[9px] font-black uppercase tracking-widest flex items-center gap-2 hover:text-blue-500 transition-colors">
+                               <ThumbsUp :size="11" /> 有用
+                            </button>
+                            <button class="text-[9px] font-black uppercase tracking-widest flex items-center gap-2 hover:text-blue-500 transition-colors group/retry">
+                               <RotateCcw :size="11" class="group-hover/retry:rotate-180 transition-transform duration-500" /> 重试
+                            </button>
+                            <button class="text-[9px] font-black uppercase tracking-widest flex items-center gap-2 hover:text-blue-500 transition-colors">
+                               <Share2 :size="11" /> 分享
+                            </button>
+                         </div>
+                      </div>
+
+                      <!-- User Avatar (Right) -->
+                      <div v-if="msg.role === 'user'" class="w-12 h-12 rounded-2xl bg-gradient-to-br from-slate-600 to-slate-700 text-white flex items-center justify-center shrink-0 shadow-lg shadow-slate-500/30 mt-1">
+                         <User :size="20" />
                       </div>
                    </div>
 
                    <!-- Generation Pulse -->
-                   <div v-if="isProcessing" class="flex gap-8 opacity-40">
-                      <div class="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center animate-pulse">
-                         <Sparkles :size="18" class="text-blue-400" />
+                   <div v-if="isProcessing" class="flex gap-6 opacity-60 animate-fade-in">
+                      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center animate-pulse shadow-lg shadow-blue-500/30">
+                         <Sparkles :size="20" class="text-white" />
                       </div>
-                      <div class="space-y-3 py-3 flex-1 max-w-sm">
-                         <div class="h-1.5 w-full bg-blue-500/10 rounded animate-pulse"></div>
-                         <div class="h-1.5 w-4/6 bg-blue-500/10 rounded animate-pulse delay-100"></div>
+                      <div class="space-y-3 py-3 flex-1 max-w-md">
+                         <div class="h-2 w-full bg-blue-500/20 rounded-full animate-pulse"></div>
+                         <div class="h-2 w-5/6 bg-blue-500/20 rounded-full animate-pulse delay-75"></div>
+                         <div class="h-2 w-4/6 bg-blue-500/20 rounded-full animate-pulse delay-150"></div>
                       </div>
                    </div>
                 </div>

@@ -1,0 +1,19 @@
+PASS 1 submit uses violation 704; approval, rejection and visible batch use appeal 13/18
+PASS 2 missing and invalid appeal IDs never produce a review request
+PASS 3 business errors do not announce success or close the review panel
+PASS 4 repeated approval click while request is pending sends once
+PASS 5 Axios adapters forward AbortSignal for heartbeat, inference, ingest and poll
+PASS 6 1.5 s timer gives 40 sampling opportunities over 60 s with immediate responses
+PASS 7 zero confidence is transmitted as zero and zero score survives a new alert
+PASS 8 inference failure and disabled replies create no simulated writes, speech or popups; next sample recovers
+PASS 9 slow inference and slow writes both block overlapping samples
+PASS 10 stop aborts old signal, ignores stale frame and cannot unlock a new run with the same ID
+PASS 11 late event write and monitor poll do not alter another session
+PASS 12 warmup filters four fatigue codes before upload and presentation; later admits them
+PASS 13 unchanged latest violation does not re-announce after the 20 s cooldown
+PASS 14 late camera grant and restore response cannot restart after stop
+PASS 15 zero in PC monitor, playback and archived report stays zero
+PASS 16 driver draft is enabled; account toggle waits for its server update
+PASS 17 report batch recomputes the previous month on March 31, April 1 and January 1 without reloading and tallies failures
+PASS 18 account status PATCH rejects a business error inside a successful HTTP response
+All 18 offline checks passed (mock HTTP, camera, timers and speech).

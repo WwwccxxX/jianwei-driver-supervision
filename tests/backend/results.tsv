@@ -1,0 +1,49 @@
+ID	Scenario	Result
+R01	active rows only, 2 events and 67.60	PASS
+R02	current reads on trip and event rows	PASS
+R03	other driver cannot appeal	PASS
+R04	VIO-12 links pending appeal 700	PASS
+R05	duplicate submission	PASS
+R06	delete while pending	PASS
+R07	violation number cannot replace appeal number	PASS
+R08	driver cannot review	PASS
+R09	manager from another fleet cannot review	PASS
+R10	invalid review status	PASS
+R11	reject retains violation and score 67.60, archive reviewer	PASS
+R12	old appeal cannot decide a newer application	PASS
+R13	approve appeal 701, 1 event and 78.40	PASS
+R14	duplicate review	PASS
+R15	driver cannot remove a violation	PASS
+R16	remove last violation, score 100.00	PASS
+R17	driver cannot create manual entry	PASS
+R18	manual entry, 1 event and 90.55, 1 percent stored as 0.01	PASS
+R19	super admin decision, 0 events and 100.00	PASS
+R20	confidence 0 -> 0 -> 0.00	PASS
+R21	confidence 0.01 -> 1 -> 0.01	PASS
+R22	confidence 0.955 -> 96 -> 0.96	PASS
+R23	confidence 1.0 -> 100 -> 1.00	PASS
+R24	confidence 83 -> 83 -> 0.83	PASS
+R25	confidence 0.876 -> 88 -> 0.88	PASS
+R26	confidence null -> 93 -> 0.93	PASS
+R27	confidence NaN -> 93 -> 0.93	PASS
+R28	out of range percentage	PASS
+R29	emotion labels	PASS
+R30	unknown object is not drinking	PASS
+R31	other driver cannot ingest	PASS
+R32	inference 0.95, 1 event and 78.40	PASS
+R33	2 events, 56.80, system notice queued without SMS before commit	PASS
+R34	simulated afterCommit dispatches exactly once	PASS
+R35	fresh heartbeat prevents stale cleanup	PASS
+R36	closing recalculates active records	PASS
+R37	closed trip blocks late ingest	PASS
+R38	transaction annotations	PASS
+R39	fatigue 预警 -> 轻度 / 1	PASS
+R40	fatigue 轻度疲劳 -> 轻度 / 1	PASS
+R41	fatigue 疲劳 -> 中度 / 2	PASS
+R42	fatigue 严重疲劳 -> 严重 / 3	PASS
+R43	ignore 正常 fatigue	PASS
+R44	ignore 观察中 fatigue	PASS
+R45	ignore blank fatigue	PASS
+R46	same frame 预警 and 轻度 -> 中度 / 2	PASS
+R47	same frame 严重疲劳 and 严重 -> 极度严重 / 4	PASS
+R48	fatigue 极度严重 -> 极度严重 / 4	PASS

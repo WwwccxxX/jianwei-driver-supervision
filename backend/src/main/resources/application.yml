@@ -5,14 +5,15 @@ spring:
   application:
     name: jianwei-supervision-backend
   datasource:
-    url: jdbc:mysql://127.0.0.1:3306/jianwei_drive_supervision?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false
-    username: root
-    password:
+    url: "${JW_DB_URL:jdbc:mysql://127.0.0.1:3306/jianwei_demo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}"
+    username: "${JW_DB_USER}"
+    password: "${JW_DB_PASSWORD}"
     driver-class-name: com.mysql.cj.jdbc.Driver
   data:
     redis:
-      host: 127.0.0.1
-      port: 6379
+      host: "${JW_REDIS_HOST:127.0.0.1}"
+      port: "${JW_REDIS_PORT:6379}"
+      password: "${JW_REDIS_PASSWORD:}"
       database: 0
       timeout: 3000ms
       lettuce:
@@ -22,10 +23,10 @@ spring:
           min-idle: 1
           max-wait: 2000ms
   mail:
-    host: smtp.qq.com
-    port: 465
-    username: 1530893347@qq.com
-    password: yxflhxdtlklbffja
+    host: "${JW_MAIL_HOST:smtp.qq.com}"
+    port: "${JW_MAIL_PORT:465}"
+    username: "${JW_MAIL_USER:}"
+    password: "${JW_MAIL_PASSWORD:}"
     default-encoding: UTF-8
     properties:
       mail:
@@ -33,19 +34,81 @@ spring:
           auth: true
           ssl:
             enable: true
+  servlet:
+    multipart:
+      max-file-size: 200MB
+      max-request-size: 200MB
 
 app:
   mail:
-    from: 1530893347@qq.com
-    notify-to: wwwctxt_37@163.com
+    from: "${JW_MAIL_USER:}"
+    notify-to: "${JW_MAIL_NOTIFY_TO:}"
   jwt:
-    secret: jianwei-supervision-jwt-secret-key-2026-safe-demo
+    secret: "${JW_JWT_SECRET}"
     expire-hours: 72
+  upload:
+    public-base-url: "${UPLOAD_PUBLIC_BASE_URL:}"
+    max-avatar-size-mb: ${UPLOAD_MAX_AVATAR_SIZE_MB:5}
+  adp:
+    enabled: "${ADP_ENABLED:false}"
+    base-url: ${ADP_BASE_URL:https://wss.lke.cloud.tencent.com}
+    workflow-path: ${ADP_WORKFLOW_PATH:/v1/qbot/chat/sse}
+    app-key: "${ADP_APP_KEY:}"
+    visitor-biz-id: "${ADP_VISITOR_ID:demo-visitor}"
+    query-field: ${ADP_QUERY_FIELD:user_query}
+
+  glm:
+    enabled: "${GLM_ENABLED:false}"
+    base-url: https://open.bigmodel.cn
+    chat-path: /api/paas/v4/chat/completions
+    api-key: "${GLM_API_KEY:}"
+    model: GLM-4.7-Flash
+    max-tokens: 4096
+    temperature: 0.3
+
+  dashscope:
+    enabled: "${DASHSCOPE_ENABLED:false}"
+    base-url: https://dashscope.aliyuncs.com
+    chat-path: /compatible-mode/v1/chat/completions
+    api-key: "${DASHSCOPE_API_KEY:}"
+    max-tokens: 4096
+    temperature: 0.3
+
+  inference:
+    enabled: "${INFERENCE_ENABLED:true}"
+    base-url: "${INFERENCE_BASE_URL:http://127.0.0.1:8000}"
+    infer-frame-path: /infer/frame
+    connect-timeout-ms: 5000
+    read-timeout-ms: 15000
+
+  trtc:
+    sdk-app-id: "${TRTC_SDK_APP_ID:0}"
+    sdk-secret-key: "${TRTC_SDK_SECRET_KEY:}"
+    expire-seconds: 3600
+
+  sms:
+    aliyun:
+      enabled: "${ALIYUN_SMS_ENABLED:false}"
+      endpoint: ${ALIYUN_SMS_ENDPOINT:https://dysmsapi.aliyuncs.com}
+      access-key-id: "${ALIYUN_SMS_ACCESS_KEY_ID:}"
+      access-key-secret: "${ALIYUN_SMS_ACCESS_KEY_SECRET:}"
+      sign-name: "${ALIYUN_SMS_SIGN_NAME:}"
+      template-code: "${ALIYUN_SMS_TEMPLATE_CODE:}"
+
+  vod:
+    enabled: "${VOD_ENABLED:false}"
+    endpoint: https://vod.tencentcloudapi.com
+    region: ap-guangzhou
+    secret-id: "${VOD_SECRET_ID:}"
+    secret-key: "${VOD_SECRET_KEY:}"
+    bucket: "${VOD_BUCKET:}"
+    base-url: "${VOD_BASE_URL:}"
+    search-limit: 20
 
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: "org.apache.ibatis.logging.nologging.NoLoggingImpl"
   global-config:
     db-config:
       logic-delete-field: deleted

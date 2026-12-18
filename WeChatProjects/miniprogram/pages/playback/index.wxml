@@ -1,0 +1,35 @@
+<view class="playback-page" wx:if="{{playback}}">
+  <view class="playback-stage">
+    <view class="playback-id">行程 {{playback.tripId}}</view>
+    <view class="playback-screen">当前版本暂未接入后端视频流回放</view>
+    <view class="playback-bar">
+      <view class="playback-progress"></view>
+    </view>
+    <view class="timeline-note">{{playback.startTime}} - {{playback.endTime}} · {{playback.durationText}} · {{playback.score}}分 · 违规 {{playback.violations}} 次</view>
+  </view>
+
+  <view class="timeline-title">回放记录</view>
+  <view class="timeline-item" wx:if="{{!playback.clips.length}}">
+    <view class="timeline-content">
+      <view class="timeline-label">暂无可播放片段</view>
+      <view class="timeline-note">目前后端还没有提供历史视频切片接口，因此这里只展示行程摘要。</view>
+    </view>
+  </view>
+  <view class="timeline-item" wx:for="{{playback.clips}}" wx:key="label">
+    <view class="timeline-time">{{item.time}}</view>
+    <view class="timeline-content">
+      <view class="timeline-label">{{item.label}}</view>
+      <view class="timeline-note">{{item.note}}</view>
+    </view>
+  </view>
+</view>
+
+<view class="playback-page" wx:else>
+  <view class="timeline-title">暂无回放</view>
+  <view class="timeline-item">
+    <view class="timeline-content">
+      <view class="timeline-label">未找到对应行程</view>
+      <view class="timeline-note">请先从行程页进入历史回放，或确认该行程已结束。</view>
+    </view>
+  </view>
+</view>

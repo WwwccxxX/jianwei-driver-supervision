@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { 
   Shield, Eye, 
   Radio,
@@ -7,6 +7,8 @@ import {
   Info, X
 } from 'lucide-vue-next';
 import { useTheme } from '../../composables/useTheme';
+import { getCurrentUser, updateCurrentUser, changePassword } from '../../api/auth';
+import { fetchDriverProfile } from '../../api/driver';
 
 const props = defineProps<{
   activeSubTab: string;
@@ -19,21 +21,22 @@ const mutedFieldSurfaceClass = computed(() => currentTheme.value === 'snow' ? 'b
 const editingFieldClass = computed(() => currentTheme.value === 'snow' ? 'bg-slate-50 border-indigo-500/30' : 'bg-indigo-500/10 border-indigo-400/30');
 const disabledPasswordButtonClass = computed(() => currentTheme.value === 'snow' ? 'bg-black/10 text-black/20 cursor-not-allowed shadow-none' : 'bg-white/10 text-white/30 cursor-not-allowed shadow-none');
 
-const originalProfile = {
-  name: '王建国',
-  id: 'DRV-2024001',
-  phone: '138-0012-0012',
-  email: 'jianguo.w@fleet.com',
-  licenseType: 'A1 驾驶证',
-  experience: '12年驾龄',
-  gender: '男',
-  age: 42,
-  entryDate: '2018-09-30',
-  address: '广东省广州市天河区珠江新城102号'
-};
+const originalProfile = ref({
+  name: '',
+  id: '',
+  phone: '',
+  email: '',
+  licenseType: '',
+  experience: '-',
+  gender: '',
+  age: 0,
+  entryDate: '',
+  address: '',
+  avatar: '',
+});
 
 const userProfile = ref({
-  ...originalProfile
+  ...originalProfile.value
 });
 
 const passwordForm = ref({
@@ -54,12 +57,7 @@ const passwordError = computed(() => {
 
 const licenseOptions = ['A1 驾驶证', 'A2 驾驶证', 'A3 驾驶证', 'B1 驾驶证', 'B2 驾驶证', 'C1 驾驶证'];
 
-const docs = ref([
-  { id: 1, name: '驾驶证正本', status: 'verified', date: '2024-01-15' },
-  { id: 2, name: '驾驶证副本', status: 'verified', date: '2024-01-15' },
-  { id: 3, name: '入职体检报告', status: 'verified', date: '2026-03-01' },
-  { id: 4, name: '身份证(正反员)', status: 'unloaded', date: '-' }
-]);
+const docs = ref<any[]>([]);
 
 const handleAvatarChange = () => {
   alert('图像已提交分析');
@@ -72,28 +70,64 @@ const startEditing = () => {
 };
 
 const cancelEditing = () => {
-  userProfile.value = { ...originalProfile };
+  userProfile.value = { ...originalProfile.value };
   isEditing.value = false;
 };
 
-const saveProfile = () => {
-  Object.assign(originalProfile, userProfile.value);
+const saveProfile = async () => {
+  originalProfile.value = { ...userProfile.value };
+  await updateCurrentUser({
+    realName: userProfile.value.name,
+    email: userProfile.value.email,
+    phone: userProfile.value.phone,
+    avatarUrl: userProfile.value.avatar || '',
+  });
   isEditing.value = false;
   alert('资料已同步至云端档案库');
 };
 
-const updatePassword = () => {
+const updatePassword = async () => {
   if (passwordError.value) return;
+  await changePassword({ oldPassword: passwordForm.value.current, newPassword: passwordForm.value.new });
   alert('身份验证通过，密码修改成功');
 };
 
 const handleFileUpload = (doc: any) => {
   doc.status = 'pending';
-  doc.date = new Date().toISOString().split('T')[0];
-  setTimeout(() => {
-    alert(`${doc.name} 已重新上传，等待后台审核`);
-  }, 500);
+  alert(`${doc.name} 上传接口待接入`);
 };
+
+onMounted(async () => {
+  const me = await getCurrentUser();
+  let detail: any = null;
+  try {
+    detail = await fetchDriverProfile();
+  } catch (_) {
+    detail = null;
+  }
+  const profile = {
+    name: detail?.name || me.realName || '',
+    id: detail?.employeeId || me.username || '',
+    phone: detail?.phone || me.phone || '',
+    email: detail?.email || me.email || '',
+    licenseType: detail?.licenseType ? `${detail.licenseType} 驾驶证` : '',
+    experience: detail?.entryDate ? `${Math.max(0, new Date().getFullYear() - Number(String(detail.entryDate).slice(0, 4)))}年驾龄` : '-',
+    gender: detail?.gender || '-',
+    age: detail?.age || 0,
+    entryDate: detail?.entryDate || '-',
+    address: detail?.address || '-',
+    avatar: detail?.avatar || detail?.avatarUrl || me.avatarUrl || 'https://api.dicebear.com/7.x/avataaars/svg?seed=driver',
+  };
+  originalProfile.value = profile;
+  userProfile.value = { ...profile };
+  docs.value = (detail?.docs || []).map((doc: any, index: number) => ({
+    id: index + 1,
+    name: doc.name,
+    status: doc.uploaded ? 'verified' : 'unloaded',
+    date: doc.uploaded ? '已上传' : '-',
+    fileUrl: doc.fileUrl || '',
+  }));
+});
 </script>
 
 <template>
@@ -105,7 +139,7 @@ const handleFileUpload = (doc: any) => {
         <div :class="['p-10 rounded-[3.5rem] border flex flex-col items-center gap-8', themeClasses.surface, themeClasses.border]">
           <div class="relative group">
             <div class="w-28 h-28 rounded-[2.5rem] overflow-hidden border-4 border-indigo-500/20 shadow-2xl rotate-3 group-hover:rotate-0 transition-all duration-500 bg-black/5">
-              <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" alt="avatar" class="w-full h-full object-cover" />
+              <img :src="userProfile.avatar" alt="avatar" class="w-full h-full object-cover" />
             </div>
             <label class="absolute -bottom-2 -right-2 p-3 bg-indigo-600 text-white rounded-2xl shadow-xl hover:scale-110 cursor-pointer transition-all">
               <Upload :size="16" />

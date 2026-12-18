@@ -4,13 +4,13 @@ import { useRouter } from 'vue-router';
 import { Motion, Presence } from '@motionone/vue';
 import { ArrowLeft, User, Lock, ArrowRight, Eye, EyeOff } from 'lucide-vue-next';
 import LoginCharacters from '../components/LoginCharacters.vue';
-import { login } from '../api/auth';
+import { authErrorMessage, login } from '../api/auth';
 import { useAuth } from '../composables/useAuth';
 
 const router = useRouter();
 const { setAuth } = useAuth();
-const account = ref('admin@example.com');
-const password = ref('111');
+const account = ref('');
+const password = ref('');
 const showPassword = ref(false);
 const isTyping = ref(false);
 const isPasswordFocused = ref(false);
@@ -42,7 +42,7 @@ const handleLogin = async () => {
       router.push('/admin');
     }
   } catch (error: any) {
-    triggerError(error?.response?.data?.message || error?.message || '登录失败，请重试');
+    triggerError(authErrorMessage(error, '登录失败，请重试'));
   } finally {
     if (btn) btn.disabled = false;
     isSubmitting.value = false;
@@ -172,7 +172,7 @@ const goToApply = () => {
 
         <div class="text-center pt-4">
           <p class="text-[11px] text-muted-foreground opacity-40">
-            还没有账号? <a href="#" @click.prevent="goToApply" class="text-white opacity-60 hover:opacity-100 transition-opacity underline underline-offset-4">联系管理员申请</a>
+            还没有账号? <a href="#" @click.prevent="goToApply" class="text-white opacity-60 hover:opacity-100 transition-opacity underline underline-offset-4">联系监管员申请</a>
           </p>
         </div>
       </form>

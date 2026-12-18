@@ -1,7 +1,6 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'http://127.0.0.1:8080',
   timeout: 15000,
 });
 
@@ -16,11 +15,17 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 401) {
+    const status = error?.response?.status;
+    const requestUrl = String(error?.config?.url || '');
+    const isLoginRequest = requestUrl.includes('/api/auth/login');
+    const isH5Route = window.location.pathname.startsWith('/h5');
+
+    if (status === 401 && !isLoginRequest) {
       localStorage.removeItem('jw_token');
       localStorage.removeItem('jw_user');
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
+      const target = isH5Route ? '/h5/login' : '/login';
+      if (window.location.pathname !== target) {
+        window.location.href = target;
       }
     }
     return Promise.reject(error);

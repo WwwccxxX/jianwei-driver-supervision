@@ -10,6 +10,8 @@ import {
 } from 'lucide-vue-next';
 import * as echarts from 'echarts';
 import { useTheme } from '../../composables/useTheme';
+import { fetchDriverMyViolations, exportDriverViolationClip } from '../../api/driver';
+import { fetchDriverViolationPlayback, submitViolationAppeal } from '../../api/violation';
 
 const props = defineProps<{
   activeSubTab: string;
@@ -17,20 +19,38 @@ const props = defineProps<{
 
 const { themeClasses, currentTheme } = useTheme();
 
-// --- Stats Data ---
-const violationStats = [
-  { label: '待处理违规', value: '3', unit: '件', color: 'text-rose-500', icon: ShieldAlert, trend: '需尽快处理' },
-  { label: '违规总数', value: '42', unit: '件', color: 'text-indigo-600', icon: Activity, trend: '+2 本月' },
-  { label: '本周违规数', value: '12', unit: '件', color: 'text-amber-500', icon: Calendar, trend: '-15% 同比' },
-  { label: '本日违规数', value: '2', unit: '件', color: 'text-rose-600', icon: AlertCircle, trend: '持平' },
-];
-
-const violations = ref([
-  { id: 'VIO-1025', type: '疲劳驾驶 (轻微)', time: '2026-04-25 14:22', location: 'G15沈海高速', status: '待审核', severity: 'medium', plate: '沪A·DRV99', tripId: 'TRIP-8820', thumbnail: 'https://picsum.photos/seed/v1/640/360' },
-  { id: 'VIO-1020', type: '疲劳驾驶 (严重)', time: '2026-04-20 09:15', location: '南京绕城高速', status: '已生效', severity: 'high', plate: '沪A·DRV99', tripId: 'TRIP-7712', thumbnail: 'https://picsum.photos/seed/v2/640/360' },
-  { id: 'VIO-1018', type: '分心驾驶 (吸烟)', time: '2026-04-18 16:45', location: '市区中环路', status: '已撤销', severity: 'low', plate: '沪A·DRV99', tripId: 'TRIP-6605', thumbnail: 'https://picsum.photos/seed/v3/640/360' },
-  { id: 'VIO-1015', type: '超速行驶', time: '2026-04-15 10:30', location: '外环高速', status: '已生效', severity: 'medium', plate: '沪A·DRV99', tripId: 'TRIP-5540', thumbnail: 'https://picsum.photos/seed/v4/640/360' },
+const violationStats = computed(() => [
+  { label: '待处理违规', value: String(statsRaw.value.pending), unit: '件', color: 'text-rose-500', icon: ShieldAlert, trend: '需尽快处理' },
+  { label: '违规总数', value: String(statsRaw.value.total), unit: '件', color: 'text-indigo-600', icon: Activity, trend: '累计记录' },
+  { label: '本周违规数', value: String(statsRaw.value.week), unit: '件', color: 'text-amber-500', icon: Calendar, trend: '近7日' },
+  { label: '本日违规数', value: String(statsRaw.value.day), unit: '件', color: 'text-rose-600', icon: AlertCircle, trend: '今日' },
 ]);
+
+const trendData = computed(() => {
+  const now = new Date();
+  const labels: string[] = [];
+  const values: number[] = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    const day = new Date(now);
+    day.setDate(now.getDate() - i);
+    const key = day.toISOString().slice(0, 10);
+    labels.push(`${day.getMonth() + 1}/${day.getDate()}`);
+    values.push(violations.value.filter(v => (v.time || '').startsWith(key)).length);
+  }
+  return { labels, values };
+});
+
+const typeDistribution = computed(() => {
+  const bucket = new Map<string, number>();
+  violations.value.forEach((item) => {
+    const type = (item.type || '其他').split(/[（(]/)[0];
+    bucket.set(type, (bucket.get(type) || 0) + 1);
+  });
+  return Array.from(bucket.entries()).map(([name, value]) => ({ name, value }));
+});
+
+const violations = ref<any[]>([]);
+const statsRaw = ref({ pending: 0, total: 0, week: 0, day: 0 });
 
 const trendChartRef = ref<HTMLElement | null>(null);
 const typeChartRef = ref<HTMLElement | null>(null);
@@ -57,11 +77,11 @@ const initCharts = async () => {
       backgroundColor: 'transparent',
       tooltip: { trigger: 'axis', backgroundColor: '#111', textStyle: { color: '#fff' } },
       grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
-      xAxis: { type: 'category', data: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], axisLine: { show: false }, axisLabel: { color: textColor } },
+      xAxis: { type: 'category', data: trendData.value.labels, axisLine: { show: false }, axisLabel: { color: textColor } },
       yAxis: { type: 'value', splitLine: { lineStyle: { type: 'dashed', color: gridColor } }, axisLabel: { color: textColor } },
       series: [{
         name: '违规次数',
-        data: [2, 1, 4, 3, 2, 5, 2],
+        data: trendData.value.values,
         type: 'line',
         smooth: true,
         areaStyle: { opacity: 0.1 },
@@ -82,12 +102,7 @@ const initCharts = async () => {
         avoidLabelOverlap: false,
         itemStyle: { borderRadius: 10, borderColor: isDark ? '#0A192F' : '#fff', borderWidth: 2 },
         label: { show: false },
-        data: [
-          { value: 15, name: '疲劳驾驶' },
-          { value: 10, name: '分心驾驶' },
-          { value: 8, name: '超速行驶' },
-          { value: 9, name: '急转弯/急刹' }
-        ],
+        data: typeDistribution.value.length ? typeDistribution.value : [{ value: 1, name: '暂无数据' }],
         color: ['#f43f5e', '#f59e0b', '#3b82f6', '#10b981']
       }]
     });
@@ -95,6 +110,7 @@ const initCharts = async () => {
 };
 
 onMounted(() => {
+  loadViolations();
   if (props.activeSubTab === 'overview') {
     initCharts();
   }
@@ -111,6 +127,7 @@ onMounted(() => {
 });
 
 watch(() => props.activeSubTab, (tab) => {
+  loadViolations();
   if (tab === 'overview') {
     initCharts();
   } else {
@@ -121,10 +138,85 @@ watch(() => props.activeSubTab, (tab) => {
 // --- Appeal Logic ---
 const selectedViolation = ref<any>(null);
 const showViolationDetail = ref(false);
+const violationVideoRef = ref<HTMLVideoElement | null>(null);
+const clipExporting = ref(false);
 
-const openViolationDetail = (violation: any) => {
-  selectedViolation.value = violation;
+const normalizePlayback = <T extends { videoUrl?: string; playbackUrl?: string }>(payload: T | null | undefined): T | null => {
+  if (!payload) return null;
+  return {
+    ...payload,
+    videoUrl: payload.videoUrl || payload.playbackUrl,
+  };
+};
+
+const openViolationDetail = async (violation: any) => {
+  selectedViolation.value = { ...violation };
   showViolationDetail.value = true;
+  try {
+    const playback = normalizePlayback(await fetchDriverViolationPlayback(violation.id));
+    if (playback) {
+      selectedViolation.value = { ...selectedViolation.value, ...playback };
+    }
+  } catch {
+    // keep base violation detail visible even if playback fails
+  }
+  await nextTick();
+  const video = violationVideoRef.value;
+  const startAt = Math.max(0, selectedViolation.value?.clipStartOffsetSeconds || 0);
+  if (video && selectedViolation.value?.videoUrl) {
+    const applySeek = () => {
+      try {
+        video.currentTime = startAt;
+        void video.play().catch(() => undefined);
+      } catch {
+        // ignore media seek/play timing errors
+      }
+    };
+    if (video.readyState >= 1) applySeek();
+    else video.onloadedmetadata = () => applySeek();
+  }
+};
+
+const handleViolationVideoTimeUpdate = () => {
+  const video = violationVideoRef.value;
+  const endOffset = selectedViolation.value?.clipEndOffsetSeconds;
+  if (!video || endOffset == null) return;
+  if (video.currentTime >= endOffset) video.pause();
+};
+
+const replayViolationClip = () => {
+  const video = violationVideoRef.value;
+  const startAt = Math.max(0, selectedViolation.value?.clipStartOffsetSeconds || 0);
+  if (!video || !selectedViolation.value?.videoUrl) return;
+  try {
+    video.currentTime = startAt;
+    void video.play().catch(() => undefined);
+  } catch {
+    // ignore media seek/play timing errors
+  }
+};
+
+const exportViolationClip = async () => {
+  if (!selectedViolation.value?.id) return;
+  clipExporting.value = true;
+  try {
+    const result = await exportDriverViolationClip(selectedViolation.value.id);
+    if (result?.clipUrl) {
+      window.open(result.clipUrl, '_blank', 'noopener,noreferrer');
+    }
+  } catch (error: any) {
+    window.alert(error?.message || '导出违规片段失败');
+  } finally {
+    clipExporting.value = false;
+  }
+};
+
+const formatOffset = (seconds?: number | null) => {
+  if (seconds == null || Number.isNaN(seconds)) return '--';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return [h, m, s].map(v => String(v).padStart(2, '0')).join(':');
 };
 
 const approveViolationReview = (id: string) => {
@@ -141,8 +233,20 @@ const appealForm = ref({
   attachments: []
 });
 
-const submitAppeal = () => {
-  alert('申诉已提交，请等待审核');
+const submitAppeal = async () => {
+  if (!appealForm.value.violationId || !appealForm.value.reason.trim()) {
+    window.alert('请先选择违规记录并填写申诉理由');
+    return;
+  }
+  try {
+    await submitViolationAppeal(appealForm.value.violationId, appealForm.value.reason.trim());
+  } catch (error: any) {
+    window.alert(error?.response?.data?.message || error?.message || '申诉提交失败');
+    return;
+  }
+  window.alert('申诉已提交，请等待审核');
+  appealForm.value = { violationId: '', reason: '', attachments: [] };
+  await loadViolations();
 };
 
 // --- Filters & Searching ---
@@ -184,6 +288,29 @@ const getLevelColor = (level: string) => {
 };
 
 const paginatedViolations = computed(() => filteredViolations.value);
+
+const loadViolations = async () => {
+  const data = await fetchDriverMyViolations({
+    keyword: searchQuery.value || undefined,
+    type: filterType.value === 'all' ? undefined : filterType.value,
+    level: filterLevel.value === 'all' ? undefined : filterLevel.value,
+    date: filterDate.value || undefined,
+    page: 1,
+    pageSize: 100,
+  });
+  violations.value = (data?.list || []).map((item: any) => ({
+    ...item,
+    videoUrl: item.videoUrl || item.playbackUrl,
+    status: item.status === 'pending_cancellation' ? '待审核' : item.status === 'revoked' ? '已撤销' : '已生效',
+    severity: item.level,
+  }));
+  statsRaw.value = {
+    pending: violations.value.filter(v => v.status === '待审核').length,
+    total: violations.value.length,
+    week: violations.value.length,
+    day: violations.value.filter(v => v.time?.startsWith(new Date().toISOString().slice(0, 10))).length,
+  };
+};
 </script>
 
 <template>
@@ -231,10 +358,11 @@ const paginatedViolations = computed(() => filteredViolations.value);
           </div>
           <div ref="typeChartRef" class="flex-1"></div>
           <div class="space-y-4 mt-8">
-             <div v-for="(val, label) in { '疲劳': '35%', '分心': '25%', '超速': '20%', '其他': '20%' }" :key="label" class="flex items-center justify-between">
-                <span class="text-[10px] font-black uppercase opacity-40">{{ label }}</span>
-                <span class="text-sm font-black">{{ val }}</span>
+             <div v-for="item in typeDistribution" :key="item.name" class="flex items-center justify-between">
+                <span class="text-[10px] font-black uppercase opacity-40">{{ item.name }}</span>
+                <span class="text-sm font-black">{{ Math.round((item.value / Math.max(1, statsRaw.total)) * 100) }}%</span>
              </div>
+             <div v-if="!typeDistribution.length" class="text-sm opacity-40">暂无违规构成数据</div>
           </div>
         </div>
       </div>
@@ -380,13 +508,34 @@ const paginatedViolations = computed(() => filteredViolations.value);
           <div class="space-y-4">
             <span class="text-[10px] font-black opacity-30 uppercase tracking-widest">录像证据复核</span>
             <div class="bg-black rounded-3xl aspect-video overflow-hidden relative group">
-              <video autoplay loop muted playsinline class="w-full h-full object-cover">
-                <source src="https://assets.mixkit.co/videos/preview/mixkit-car-driving-through-the-streets-of-a-metropolis-at-night-21508-large.mp4" type="video/mp4">
-              </video>
+              <img v-if="selectedViolation.thumbnail" :src="selectedViolation.thumbnail" class="absolute inset-0 w-full h-full object-cover opacity-70" />
+              <template v-if="selectedViolation.videoUrl">
+                <video ref="violationVideoRef" :poster="selectedViolation.thumbnail" controls autoplay muted playsinline @timeupdate="handleViolationVideoTimeUpdate" class="relative z-10 w-full h-full object-cover">
+                  <source :src="selectedViolation.videoUrl" type="video/mp4">
+                </video>
+              </template>
+              <div v-else class="absolute inset-0 flex items-center justify-center text-white text-xs font-black tracking-widest opacity-70">
+                暂无可用回放视频
+              </div>
             </div>
-            <button class="w-full py-4 rounded-xl border font-black text-[10px] uppercase tracking-widest hover:bg-black/5 transition-all flex items-center justify-center gap-2">
-              <Download :size="14" /> 下载原始录像
-            </button>
+            <div class="grid grid-cols-2 gap-3 text-[10px] font-bold text-slate-500">
+              <div class="px-4 py-3 rounded-2xl border" :class="[themeClasses.border]">违规开始偏移：{{ formatOffset(selectedViolation.clipStartOffsetSeconds) }}</div>
+              <div class="px-4 py-3 rounded-2xl border" :class="[themeClasses.border]">违规结束偏移：{{ formatOffset(selectedViolation.clipEndOffsetSeconds) }}</div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <button @click="replayViolationClip" :disabled="!selectedViolation.videoUrl" class="w-full py-4 rounded-xl border font-black text-[10px] uppercase tracking-widest hover:bg-black/5 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                <Eye :size="14" /> 重新播放违规片段
+              </button>
+              <button @click="exportViolationClip" :disabled="clipExporting || !selectedViolation.id" class="w-full py-4 rounded-xl border font-black text-[10px] uppercase tracking-widest hover:bg-black/5 transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                <Download :size="14" /> {{ clipExporting ? '导出中...' : '导出违规片段' }}
+              </button>
+              <a v-if="selectedViolation.videoUrl" :href="selectedViolation.videoUrl" target="_blank" rel="noreferrer" class="w-full py-4 rounded-xl border font-black text-[10px] uppercase tracking-widest hover:bg-black/5 transition-all flex items-center justify-center gap-2 col-span-2">
+                <Download :size="14" /> 下载原始录像
+              </a>
+              <button v-else disabled class="w-full py-4 rounded-xl border font-black text-[10px] uppercase tracking-widest opacity-40 flex items-center justify-center gap-2 col-span-2">
+                <Download :size="14" /> 下载原始录像
+              </button>
+            </div>
           </div>
         </div>
 

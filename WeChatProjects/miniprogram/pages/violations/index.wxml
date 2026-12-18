@@ -1,0 +1,44 @@
+<view class="violations-page">
+  <view class="hero-panel">
+    <view class="hero-title">我的违规</view>
+    <view class="hero-sub">显示全部违规记录，可查看真实违规时间段与附件</view>
+  </view>
+
+  <view class="filter-bar">
+    <picker mode="selector" range="{{['单日','全月']}}" bindchange="onDateModeChange">
+      <view class="date-picker">{{dateModeLabel}}</view>
+    </picker>
+    <picker mode="date" value="{{searchDate}}" bindchange="onDateChange">
+      <view class="date-picker">{{searchDate || (searchDateMode === 'month' ? '选择月份内日期' : '选择日期')}}</view>
+    </picker>
+    <picker mode="selector" range="{{['全部','高风险','中风险']}}" bindchange="onRiskChange">
+      <view class="date-picker">{{riskLabel}}</view>
+    </picker>
+    <view class="clear-filter" wx:if="{{showClear}}" bindtap="clearFilters">×</view>
+  </view>
+
+  <view class="vio-head"><text>违规记录</text><text>处理状态</text></view>
+  <view class="vio-row" wx:for="{{list}}" wx:key="id" data-item="{{item}}" bindtap="openDetail">
+    <view>
+      <view class="vio-type">{{item.type}}</view>
+      <view class="vio-meta">{{item.timeRange || item.time}} · {{item.tripId}}</view>
+    </view>
+    <view class="vio-right">
+      <view class="vio-level">{{item.level}}</view>
+      <view class="vio-status">待查看</view>
+    </view>
+  </view>
+
+  <view class="modal-mask" wx:if="{{selected}}" bindtap="closeDetail"></view>
+  <view class="modal-panel" wx:if="{{selected}}">
+    <view class="modal-title">{{selected.type}} · 违规详情</view>
+    <view class="modal-text">时间段：{{selected.timeRange || selected.time}}</view>
+    <view class="modal-text">证据：{{selected.evidence}}</view>
+    <textarea class="textarea" placeholder="申诉理由" value="{{appealReason}}" bindinput="onReasonInput"></textarea>
+    <view class="upload-box" bindtap="chooseAttachment">{{attachmentName || '点击添加附件'}}</view>
+    <view class="modal-actions">
+      <button class="btn ghost" bindtap="closeDetail">取消</button>
+      <button class="btn primary" bindtap="submitAppeal">提交申诉</button>
+    </view>
+  </view>
+</view>

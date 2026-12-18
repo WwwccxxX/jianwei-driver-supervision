@@ -10,10 +10,11 @@ public class DriverProfileVO {
     private String name;
     private String employeeId;
     private String avatar;
+    private String avatarUrl;
     private String phone;
     private String email;
-    private String entryDate;
     private Boolean isOnline;
+    private String entryDate;
     private String vehiclePlate;
     private List<String> tags;
     private String password;
@@ -28,4 +29,5 @@ public class DriverProfileVO {
     private List<DriverViolationVO> violations;
     private List<DriverDocumentVO> docs;
     private List<String> monthlyReports;
+    private Boolean enabled;
 }

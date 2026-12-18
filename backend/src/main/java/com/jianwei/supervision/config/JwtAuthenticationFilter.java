@@ -31,6 +31,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return uri.startsWith("/api/auth/login")
                 || uri.startsWith("/api/auth/apply")
                 || uri.startsWith("/api/health")
+                || uri.startsWith("/api/news")
                 || uri.startsWith("/v3/api-docs")
                 || uri.startsWith("/swagger-ui")
                 || uri.startsWith("/doc.html")
